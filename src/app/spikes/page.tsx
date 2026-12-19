@@ -248,8 +248,8 @@ export default function SpikesPage() {
                       const el = Math.max(0, Date.now() - ep);
                       return (
                         <span
-                          className={"spike-chrono" + (el >= 14 * 60 * 1000 ? " over14" : "")}
-                          title="Temps depuis le dernier spike (repère 14:00)"
+                          className={"spike-chrono" + (el >= 5 * 60 * 1000 ? " over14" : "")}
+                          title="Temps depuis le dernier spike (repère 05:00)"
                         >
                           ⏱ {fmtElapsed(el)}
                         </span>
