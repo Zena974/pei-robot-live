@@ -23,8 +23,8 @@ export function RobotMascot({
           <div className="avatar-ring">
             <video
               className="avatar-video object-cover"
-              src="/avatar-trader-974.mp4"
-              poster="/avatar-trader-974.jpg"
+              src="/avatar-trader-974.mp4?v=2"
+              poster="/avatar-trader-974.jpg?v=2"
               autoPlay
               loop
               muted
