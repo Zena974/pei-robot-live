@@ -8,7 +8,19 @@ import { MARKETS } from "@/lib/types";
 import { formatReunion, formatReunionShort, isStale } from "@/lib/time";
 import { LiveMiniChart } from "@/components/LiveMiniChart";
 import { RobotMascot, type AvatarMode, type RobotMood } from "@/components/RobotMascot";
-import { liveCue, localizeCue, moodLine, spokenText, testVoiceLine, type SpeechLang } from "@/lib/speech";
+import {
+  buildAllAccountsBriefing,
+  buildAllAccountsShortUpdate,
+  buildMarketBriefing,
+  buildShortMarketUpdate,
+  liveCue,
+  localizeCue,
+  moodLine,
+  spokenText,
+  testVoiceLine,
+  withSharedMarkets,
+  type SpeechLang,
+} from "@/lib/speech";
 
 const ALL = "tous";
 
@@ -22,25 +34,42 @@ function frVoice(): SpeechSynthesisVoice | null {
   );
 }
 
+let speakToken = 0;
+
+/** Lit un texte, découpé en phrases pour éviter les coupures des longues lectures (Chrome, mobile). */
 function speakFrench(text: string, onStart?: () => void, onEnd?: () => void) {
   if (!window.speechSynthesis) {
     onEnd?.();
     return;
   }
-  const utter = new SpeechSynthesisUtterance(text);
-  utter.lang = "fr-FR";
+  const token = ++speakToken;
+  const chunks = (text.match(/[^.!?]+[.!?]*\s*/g) ?? [text]).map((c) => c.trim()).filter(Boolean);
   const voice = frVoice();
-  if (voice) utter.voice = voice;
-  utter.rate = 1;
-  utter.onstart = () => onStart?.();
-  utter.onend = () => onEnd?.();
-  utter.onerror = () => onEnd?.();
   window.speechSynthesis.cancel();
   onStart?.();
-  window.speechSynthesis.speak(utter);
-  const fallback = Math.min(14000, Math.max(2200, text.length * 75));
+  let index = 0;
+  const finish = () => {
+    if (token === speakToken) onEnd?.();
+  };
+  const next = () => {
+    if (token !== speakToken) return;
+    if (index >= chunks.length) {
+      finish();
+      return;
+    }
+    const utter = new SpeechSynthesisUtterance(chunks[index++]);
+    utter.lang = "fr-FR";
+    if (voice) utter.voice = voice;
+    utter.rate = 1;
+    utter.onend = () => next();
+    utter.onerror = () => finish();
+    window.speechSynthesis.speak(utter);
+  };
+  next();
+  // Filet de sécurité si le navigateur n'envoie jamais onend.
+  const fallback = Math.max(4000, text.length * 110);
   window.setTimeout(() => {
-    if (!window.speechSynthesis.speaking) onEnd?.();
+    if (token === speakToken && !window.speechSynthesis.speaking && !window.speechSynthesis.pending) onEnd?.();
   }, fallback);
 }
 
@@ -74,6 +103,8 @@ export default function HomePage() {
   const spoken = useRef<Set<string>>(new Set());
   const voiceOnRef = useRef(false);
   const langRef = useRef<SpeechLang>("rcf");
+  const dataRef = useRef<TelemetryResponse | null>(null);
+  const selectedRef = useRef<string>("6736239");
 
   useEffect(() => {
     voiceOnRef.current = voiceOn;
@@ -82,6 +113,14 @@ export default function HomePage() {
   useEffect(() => {
     langRef.current = lang;
   }, [lang]);
+
+  useEffect(() => {
+    dataRef.current = data;
+  }, [data]);
+
+  useEffect(() => {
+    selectedRef.current = selected;
+  }, [selected]);
 
   useEffect(() => {
     try {
@@ -158,6 +197,57 @@ export default function HomePage() {
   const fallbackCue = liveCue(moodAccount);
   const latestLine = lastVoice ? spokenText(lastVoice, lang) : localizeCue(fallbackCue.cue, lang, fallbackCue.market);
   const bubbleLine = spokenOverride ?? latestLine;
+
+
+  function briefingText(short: boolean, snapshot?: TelemetryResponse | null, accountId?: string): string {
+    const source = snapshot ?? dataRef.current ?? data;
+    const sel = accountId ?? selectedRef.current;
+    const list = source?.accounts ?? [];
+    const language = langRef.current;
+    if (list.length === 0) {
+      return language === "rcf" ? "Mi na pas encore reçu les relevés MT5, attend un ti peu." : "Je n'ai pas encore reçu les relevés MT5, attends un petit peu.";
+    }
+    if (sel === ALL) return short ? buildAllAccountsShortUpdate(list, language) : buildAllAccountsBriefing(list, language);
+    const account = list.find((a) => a.meta.id === sel) ?? list[0];
+    const enriched = withSharedMarkets(account, list);
+    return short ? buildShortMarketUpdate(enriched, language) : buildMarketBriefing(enriched, language);
+  }
+
+  /** Doit être appelé directement depuis un clic pour débloquer la voix sur mobile. */
+  function speakBriefing(short: boolean) {
+    const text = briefingText(short);
+    setSpokenOverride(text);
+    speakFrench(text, () => setSpeaking(true), () => setSpeaking(false));
+  }
+
+  function voicePoint() {
+    setVoiceReady(true);
+    if (!voiceOn) enableVoice(true);
+    speakBriefing(false);
+  }
+
+  function toggleVoice() {
+    if (voiceOn) {
+      enableVoice(false);
+      return;
+    }
+    setVoiceReady(true);
+    enableVoice(true);
+    speakBriefing(false);
+  }
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      if (!voiceOnRef.current) return;
+      if (document.visibilityState !== "visible") return;
+      if (window.speechSynthesis && (window.speechSynthesis.speaking || window.speechSynthesis.pending)) return;
+      const text = briefingText(true);
+      setSpokenOverride(text);
+      speakFrench(text, () => setSpeaking(true), () => setSpeaking(false));
+    }, 60000);
+    return () => window.clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   function enableVoice(on: boolean) {
     setVoiceOn(on);
@@ -325,9 +415,10 @@ export default function HomePage() {
             <p className="muted small">{lastVoice ? formatReunion(lastVoice.at) : "En attente du premier commentaire."}</p>
           </div>
           <div className="actions">
-            <button className={voiceOn ? "btn danger" : "btn primary"} onClick={() => enableVoice(!voiceOn)}>
+            <button className={voiceOn ? "btn danger" : "btn primary"} onClick={toggleVoice}>
               {voiceOn ? "Couper la voix" : "Activer la voix"}
             </button>
+            <button className="btn primary" onClick={voicePoint}>Faire le point vocal</button>
             <button className="btn" onClick={testVoice}>Tester la voix</button>
             <div className="lang-toggle" role="group" aria-label="Langue de la voix">
               <button className={lang === "fr" ? "chip active" : "chip"} onClick={() => chooseLang("fr")}>Français</button>
@@ -342,8 +433,8 @@ export default function HomePage() {
         <p className="muted small">
           {voiceOn
             ? lang === "rcf"
-              ? "La voix est active : le robot cause en créole 974, lu avec la voix française du téléphone."
-              : "La voix est active : les nouveaux commentaires sont lus en français."
+              ? "La voix est active : le robot cause en créole 974, lu avec la voix française du téléphone. Toutes les minutes, i fait le point su le bilan et les marchés."
+              : "La voix est active : les nouveaux commentaires sont lus en français, et toutes les minutes je fais le point sur le bilan et les marchés."
             : "La voix est coupée. Touchez « Tester la voix » pour autoriser le son sur le téléphone."}
           {voiceReady ? "" : ""}
         </p>

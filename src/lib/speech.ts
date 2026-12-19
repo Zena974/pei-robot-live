@@ -1,4 +1,4 @@
-import { approachingBreakout, breakoutTriggered, spokenMarket } from "./strategy";
+import { approachingBreakout, breakoutGap, breakoutTriggered, spokenMarket } from "./strategy";
 import type { AccountBundle, MarketState, TradeRecord, VoiceLine } from "./types";
 
 export type SpeechLang = "fr" | "rcf";
@@ -144,4 +144,405 @@ export function commentaryForTradeClose(trade: TradeRecord): SpokenLine {
 
 export function commentaryForMarket(market: MarketState, cue: VoiceCue): SpokenLine {
   return { cue, text: frenchLine(cue, market.symbol), market: market.symbol };
+}
+
+// ---------------------------------------------------------------------------
+// Commentaire vocal en direct : bilan du compte, historique des trades,
+// tendance et perspective de chaque marché, uniquement à partir des relevés MT5.
+// ---------------------------------------------------------------------------
+
+type Trend = "up" | "down" | "flat" | "unknown";
+
+interface TrendInfo {
+  trend: Trend;
+  delta: number | null;
+  minutes: number | null;
+  bid: number | null;
+}
+
+const MARKET_ORDER = ["BOOM_100", "BOOM_200", "CRASH_100", "CRASH_200"];
+// Variation minimale (en part du prix) pour parler de hausse ou de baisse.
+const FLAT_RATIO = 0.0001;
+
+function isNum(v: unknown): v is number {
+  return typeof v === "number" && Number.isFinite(v);
+}
+
+function positive(v: unknown): v is number {
+  return isNum(v) && v > 0;
+}
+
+function spokenNumber(v: number, digits = 2): string {
+  return new Intl.NumberFormat("fr-FR", { minimumFractionDigits: digits, maximumFractionDigits: digits })
+    .format(v)
+    .replace(/[\u202f\u00a0]/g, " ");
+}
+
+function spokenMoney(v: number, currency: string, lang: SpeechLang): string {
+  const abs = Math.abs(v);
+  const n = spokenNumber(abs, 2);
+  let unit: string;
+  if (currency === "EUR") unit = lang === "rcf" ? "éro" : abs >= 2 ? "euros" : "euro";
+  else if (currency === "USC") unit = lang === "rcf" ? "santime" : abs >= 2 ? "centimes" : "centime";
+  else if (currency === "USD") unit = abs >= 2 ? "dollars" : "dollar";
+  else unit = currency;
+  return `${n} ${unit}`;
+}
+
+function spokenSigned(v: number, currency: string, lang: SpeechLang): string {
+  const m = spokenMoney(v, currency, lang);
+  if (v > 0) return lang === "rcf" ? `plus ${m}` : `plus ${m}`;
+  if (v < 0) return `moins ${m}`;
+  return m;
+}
+
+function spokenPoints(v: number): string {
+  return spokenNumber(Math.abs(Math.round(v)), 0);
+}
+
+function spokenPrice(v: number): string {
+  return spokenNumber(Math.round(v), 0);
+}
+
+function spokenTime(iso: string | null | undefined): string | null {
+  if (!iso) return null;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return null;
+  const parts = new Intl.DateTimeFormat("fr-FR", {
+    timeZone: "Indian/Reunion",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).formatToParts(d);
+  const h = Number(parts.find((p) => p.type === "hour")?.value ?? "0");
+  const m = Number(parts.find((p) => p.type === "minute")?.value ?? "0");
+  return m === 0 ? `${h} heures` : `${h} heures ${m}`;
+}
+
+function accountName(account: AccountBundle, lang: SpeechLang): string {
+  const id = account.meta.login || account.meta.id;
+  const digits = id.split("").join(" ");
+  return lang === "rcf" ? `le compte ${digits}` : `le compte ${digits}`;
+}
+
+function trendOf(market: MarketState): TrendInfo {
+  const history = (market.history ?? []).filter((p) => p && positive(p.bid));
+  const bid = positive(market.bid) ? market.bid : history.length ? history[history.length - 1].bid : null;
+  if (bid === null) return { trend: "unknown", delta: null, minutes: null, bid: null };
+  if (history.length < 2) return { trend: "unknown", delta: null, minutes: null, bid };
+  const first = history[0];
+  const delta = bid - first.bid;
+  const t0 = new Date(first.t).getTime();
+  const t1 = new Date(history[history.length - 1].t).getTime();
+  const minutes = Number.isFinite(t0) && Number.isFinite(t1) ? Math.max(1, Math.round((t1 - t0) / 60000)) : null;
+  const ratio = Math.abs(delta) / first.bid;
+  const trend: Trend = ratio < FLAT_RATIO ? "flat" : delta > 0 ? "up" : "down";
+  return { trend, delta, minutes, bid };
+}
+
+function trendSentence(market: MarketState, info: TrendInfo, lang: SpeechLang): string {
+  const name = spokenMarket(market.symbol);
+  const rcf = lang === "rcf";
+  if (info.trend === "unknown") {
+    return rcf
+      ? `Su ${name}, mi na pa assez l'historique pou dire si ça monte ou ça descend.`
+      : `Sur ${name}, je n'ai pas encore assez d'historique pour dire si ça monte ou si ça baisse.`;
+  }
+  const since =
+    info.minutes !== null
+      ? rcf
+        ? ` depuis ${info.minutes} minute${info.minutes > 1 ? "s" : ""}`
+        : ` depuis ${info.minutes} minute${info.minutes > 1 ? "s" : ""}`
+      : "";
+  const pts = info.delta !== null ? spokenPoints(info.delta) : null;
+  if (info.trend === "up") {
+    return rcf
+      ? `Su ${name}, ça monte${since}${pts ? `, plus ${pts} points` : ""}.`
+      : `Sur ${name}, c'est à la hausse${since}${pts ? `, plus ${pts} points` : ""}.`;
+  }
+  if (info.trend === "down") {
+    return rcf
+      ? `Su ${name}, ça descend${since}${pts ? `, moins ${pts} points` : ""}.`
+      : `Sur ${name}, c'est à la baisse${since}${pts ? `, moins ${pts} points` : ""}.`;
+  }
+  return rcf
+    ? `Su ${name}, le prix bouge presque pas${since}, la tendance lé plate.`
+    : `Sur ${name}, le prix bouge très peu${since}, la tendance est plate.`;
+}
+
+function outlookSentence(market: MarketState, info: TrendInfo, lang: SpeechLang): string {
+  const rcf = lang === "rcf";
+  const boom = market.symbol.startsWith("BOOM");
+  const sell = market.direction === "VENTE seule" || boom;
+  const hasLevel = positive(market.close1) && positive(market.niveau);
+  const parts: string[] = [];
+
+  if (market.positions > 0) {
+    parts.push(
+      rcf
+        ? `Y'a ${market.positions} position ouverte su ce marché, nou suit ça de près.`
+        : `Il y a ${market.positions} position${market.positions > 1 ? "s" : ""} ouverte${market.positions > 1 ? "s" : ""} sur ce marché, on suit ça de près.`,
+    );
+  }
+
+  if (hasLevel) {
+    const gap = breakoutGap(market);
+    const level = spokenPrice(market.niveau);
+    const close = spokenPrice(market.close1);
+    if (gap < 0) {
+      parts.push(
+        rcf
+          ? `D'après le dernier relevé de cassure M5 reçu, la clôture lé à ${close}, de l'autre côté du niveau ${level}.`
+          : `D'après le dernier relevé de cassure M5 reçu, la clôture est à ${close}, de l'autre côté du niveau ${level}.`,
+      );
+    } else if (gap <= 300) {
+      parts.push(
+        rcf
+          ? `D'après le dernier relevé de cassure M5 reçu, la clôture lé à ${close}, à ${spokenPoints(gap)} points du niveau ${level}, donc proche de la cassure.`
+          : `D'après le dernier relevé de cassure M5 reçu, la clôture est à ${close}, à ${spokenPoints(gap)} points du niveau ${level}, donc proche de la cassure.`,
+      );
+    } else {
+      parts.push(
+        rcf
+          ? `D'après le dernier relevé de cassure M5 reçu, la clôture lé à ${close} et le niveau de cassure lé à ${level}, soit ${spokenPoints(gap)} points d'écart.`
+          : `D'après le dernier relevé de cassure M5 reçu, la clôture est à ${close} et le niveau de cassure est à ${level}, soit ${spokenPoints(gap)} points d'écart.`,
+      );
+    }
+  }
+
+  if (positive(market.spreadMax) && positive(market.spread)) {
+    if (market.spread > market.spreadMax) {
+      parts.push(
+        rcf
+          ? `Le spread lé à ${spokenPoints(market.spread)}, au-dessus du maximum ${spokenPoints(market.spreadMax)}, donc on attend.`
+          : `Le spread est à ${spokenPoints(market.spread)}, au-dessus du maximum de ${spokenPoints(market.spreadMax)}, donc on attend.`,
+      );
+    }
+  }
+
+  // Perspective selon le sens du robot et la tendance observée.
+  if (market.positions === 0) {
+    if (info.trend === "unknown" && !hasLevel) {
+      parts.push(rcf ? "Mi pé pas encore donne une perspective fiable." : "Je ne peux pas encore donner de perspective fiable.");
+    } else if (sell) {
+      if (info.trend === "up") {
+        parts.push(
+          rcf
+            ? "Boom i monte, la tendance lé pas bonne pou une vente, nou attend que ça retourne."
+            : "Boom monte, la tendance n'est pas bonne pour une vente, on attend que ça se retourne.",
+        );
+      } else if (info.trend === "down") {
+        parts.push(
+          rcf
+            ? "Boom i descend, ça va dans le sens de la vente, mé attention aux pics vers le haut."
+            : "Boom descend, ça va dans le sens de la vente, mais attention aux pics vers le haut.",
+        );
+      } else if (info.trend === "flat") {
+        parts.push(rcf ? "Pas de tendance claire, nou attend tranquille." : "Pas de tendance claire, on attend tranquillement.");
+      }
+    } else {
+      if (info.trend === "down") {
+        parts.push(
+          rcf
+            ? "Crash i descend, la tendance lé pas bonne pou un achat, nou attend que ça remonte."
+            : "Crash descend, la tendance n'est pas bonne pour un achat, on attend que ça remonte.",
+        );
+      } else if (info.trend === "up") {
+        parts.push(
+          rcf
+            ? "Crash i monte, ça va dans le sens de l'achat, mé attention aux chutes vers le bas."
+            : "Crash monte, ça va dans le sens de l'achat, mais attention aux chutes vers le bas.",
+        );
+      } else if (info.trend === "flat") {
+        parts.push(rcf ? "Pas de tendance claire, nou attend tranquille." : "Pas de tendance claire, on attend tranquillement.");
+      }
+    }
+  }
+  return parts.join(" ");
+}
+
+function sortedMarkets(account: AccountBundle): MarketState[] {
+  const markets = account.live.markets ?? [];
+  return [...markets].sort((a, b) => MARKET_ORDER.indexOf(a.symbol) - MARKET_ORDER.indexOf(b.symbol));
+}
+
+function bilanSentence(account: AccountBundle, lang: SpeechLang): string {
+  const rcf = lang === "rcf";
+  const live = account.live.account;
+  const name = accountName(account, lang);
+  if (!live) {
+    return rcf ? `Pou ${name}, mi na pas encore reçu le relevé MT5.` : `Pour ${name}, je n'ai pas encore reçu le relevé MT5.`;
+  }
+  const cur = live.currency || account.meta.currency || "USD";
+  const pos = live.openPositions;
+  const posTxt = rcf
+    ? pos === 0
+      ? "aucune position ouverte"
+      : `${pos} position${pos > 1 ? "s" : ""} ouverte${pos > 1 ? "s" : ""}`
+    : pos === 0
+      ? "aucune position ouverte"
+      : `${pos} position${pos > 1 ? "s" : ""} ouverte${pos > 1 ? "s" : ""}`;
+  let floating: string;
+  if (live.floating > 0) floating = rcf ? `le flottant lé en gain de ${spokenMoney(live.floating, cur, lang)}` : `le flottant est en gain de ${spokenMoney(live.floating, cur, lang)}`;
+  else if (live.floating < 0) floating = rcf ? `le flottant lé en perte de ${spokenMoney(live.floating, cur, lang)}` : `le flottant est en perte de ${spokenMoney(live.floating, cur, lang)}`;
+  else floating = rcf ? "y'a pas de flottant" : "il n'y a pas de flottant";
+  const staleTxt = "";
+  return rcf
+    ? `Su ${name}, le solde lé à ${spokenMoney(live.balance, cur, lang)}, l'équité à ${spokenMoney(live.equity, cur, lang)}, ${floating}, avec ${posTxt}.${staleTxt}`
+    : `Sur ${name}, le solde est à ${spokenMoney(live.balance, cur, lang)}, l'équité à ${spokenMoney(live.equity, cur, lang)}, ${floating}, avec ${posTxt}.${staleTxt}`;
+}
+
+function historySentence(account: AccountBundle, lang: SpeechLang): string {
+  const rcf = lang === "rcf";
+  const cur = account.live.account?.currency || account.meta.currency || "USD";
+  const closed = (account.trades ?? []).filter((t) => t.status !== "Ouvert" && isNum(t.pnl));
+  if (closed.length === 0) {
+    return rcf ? "Mi na pas encore de trade fermé dans l'historique de ce compte." : "Je n'ai pas encore de trade fermé dans l'historique de ce compte.";
+  }
+  const wins = closed.filter((t) => (t.pnl ?? 0) > 0);
+  const losses = closed.filter((t) => (t.pnl ?? 0) < 0);
+  const net = closed.reduce((s, t) => s + (t.pnl ?? 0), 0);
+  const last = [...closed].sort((a, b) => b.time.localeCompare(a.time))[0];
+  const count = closed.length;
+  const head = rcf
+    ? `Dan l'historique, su ${count} trade${count > 1 ? "s" : ""} fermé${count > 1 ? "s" : ""}, y'a ${wins.length} gain${wins.length > 1 ? "s" : ""} et ${losses.length} perte${losses.length > 1 ? "s" : ""}, pou un résultat net de ${spokenSigned(net, cur, lang)}.`
+    : `Dans l'historique, sur ${count} trade${count > 1 ? "s" : ""} fermé${count > 1 ? "s" : ""}, il y a ${wins.length} gain${wins.length > 1 ? "s" : ""} et ${losses.length} perte${losses.length > 1 ? "s" : ""}, pour un résultat net de ${spokenSigned(net, cur, lang)}.`;
+  const pnl = last.pnl ?? 0;
+  const result =
+    pnl > 0
+      ? rcf
+        ? `un gain de ${spokenMoney(pnl, cur, lang)}`
+        : `un gain de ${spokenMoney(pnl, cur, lang)}`
+      : pnl < 0
+        ? `une perte de ${spokenMoney(pnl, cur, lang)}`
+        : rcf
+          ? "un résultat nul"
+          : "un résultat nul";
+  const how = last.status === "TP" ? (rcf ? ", fermé au take profit" : ", fermé au take profit") : last.status === "SL" ? ", fermé au stop" : "";
+  const when = spokenTime(last.time);
+  const side = last.side === "VENTE" ? (rcf ? "une vente" : "une vente") : "un achat";
+  const tail = rcf
+    ? `Le dernier trade fermé, c'était ${side} su ${spokenMarket(last.market)}${when ? ` à ${when}` : ""}, ${result}${how}.`
+    : `Le dernier trade fermé, c'était ${side} sur ${spokenMarket(last.market)}${when ? ` à ${when}` : ""}, ${result}${how}.`;
+  return `${head} ${tail}`;
+}
+
+function introSentence(lang: SpeechLang): string {
+  return lang === "rcf" ? "Oté Roland, voici le point en direct." : "Roland, voici le point en direct.";
+}
+
+
+function hasMarketData(account: AccountBundle): boolean {
+  return (account.live.markets ?? []).some((m) => positive(m.bid) || (m.history ?? []).some((p) => positive(p.bid)));
+}
+
+/** Si le compte n'a pas ses propres prix, on reprend les prix réels du même marché publiés par un autre compte,
+ *  en gardant les positions propres au compte. */
+export function withSharedMarkets(account: AccountBundle, accounts: AccountBundle[]): AccountBundle {
+  if (hasMarketData(account)) return account;
+  const source = accounts.find((a) => a.meta.id !== account.meta.id && hasMarketData(a));
+  if (!source) return account;
+  const own = new Map((account.live.markets ?? []).map((m) => [m.symbol, m]));
+  const markets = (source.live.markets ?? []).map((m) => {
+    const mine = own.get(m.symbol);
+    return { ...m, positions: mine ? mine.positions : 0, derniereAction: mine ? mine.derniereAction : m.derniereAction };
+  });
+  return { ...account, live: { ...account.live, markets } };
+}
+
+export function buildMarketBriefing(account: AccountBundle, lang: SpeechLang): string {
+  const rcf = lang === "rcf";
+  const sentences: string[] = [introSentence(lang), bilanSentence(account, lang), historySentence(account, lang)];
+  const markets = sortedMarkets(account);
+  if (markets.length === 0) {
+    sentences.push(rcf ? "Mi reçois pas les données des marchés pou ce compte." : "Je ne reçois pas les données des marchés pour ce compte.");
+  } else {
+    sentences.push(rcf ? "Maintenant, les marchés." : "Maintenant, les marchés.");
+    for (const market of markets) {
+      const info = trendOf(market);
+      sentences.push(`${trendSentence(market, info, lang)} ${outlookSentence(market, info, lang)}`.trim());
+    }
+  }
+  sentences.push(rcf ? "Mi continue de guetter, mi reviens vers ou." : "Je continue de surveiller, je reviens vers toi.");
+  return sentences.filter(Boolean).join(" ");
+}
+
+export function buildShortMarketUpdate(account: AccountBundle, lang: SpeechLang): string {
+  const rcf = lang === "rcf";
+  const sentences: string[] = [bilanSentence(account, lang)];
+  const markets = sortedMarkets(account);
+  const known = markets.map((m) => ({ m, info: trendOf(m) })).filter((x) => x.info.trend !== "unknown");
+  if (known.length > 0) {
+    const bits = known.map(({ m, info }) => {
+      const name = spokenMarket(m.symbol);
+      if (info.trend === "up") return rcf ? `${name} i monte` : `${name} monte`;
+      if (info.trend === "down") return rcf ? `${name} i descend` : `${name} baisse`;
+      return rcf ? `${name} lé plat` : `${name} est plat`;
+    });
+    sentences.push(`Côté marchés, ${bits.join(", ")}.`);
+  } else if (markets.length > 0) {
+    sentences.push(rcf ? "Mi na pas encore assez d'historique pou la tendance des marchés." : "Je n'ai pas encore assez d'historique pour la tendance des marchés.");
+  }
+  const focus =
+    markets.find((m) => m.positions > 0) ??
+    markets.find((m) => positive(m.close1) && positive(m.niveau) && (breakoutTriggered(m) || approachingBreakout(m))) ??
+    markets.find((m) => positive(m.spreadMax) && positive(m.spread) && m.spread > m.spreadMax);
+  if (focus) {
+    const info = trendOf(focus);
+    const out = outlookSentence(focus, info, lang);
+    if (out) sentences.push(`${spokenMarket(focus.symbol)} : ${out.charAt(0).toLowerCase()}${out.slice(1)}`);
+  } else {
+    const closed = (account.trades ?? []).filter((t) => t.status !== "Ouvert" && isNum(t.pnl));
+    if (closed.length > 0) {
+      const last = [...closed].sort((a, b) => b.time.localeCompare(a.time))[0];
+      const cur = account.live.account?.currency || account.meta.currency || "USD";
+      const pnl = last.pnl ?? 0;
+      sentences.push(
+        rcf
+          ? `Dernier trade fermé su ${spokenMarket(last.market)} : ${pnl > 0 ? "gain" : pnl < 0 ? "perte" : "résultat"} de ${spokenMoney(pnl, cur, lang)}.`
+          : `Dernier trade fermé sur ${spokenMarket(last.market)} : ${pnl > 0 ? "gain" : pnl < 0 ? "perte" : "résultat"} de ${spokenMoney(pnl, cur, lang)}.`,
+      );
+    }
+  }
+  return sentences.filter(Boolean).join(" ");
+}
+
+function marketSource(accounts: AccountBundle[]): AccountBundle | null {
+  const withHistory = accounts.find((a) => (a.live.markets ?? []).some((m) => (m.history ?? []).length >= 2 && positive(m.bid)));
+  if (withHistory) return withHistory;
+  return accounts.find((a) => (a.live.markets ?? []).some((m) => positive(m.bid))) ?? null;
+}
+
+export function buildAllAccountsBriefing(accounts: AccountBundle[], lang: SpeechLang): string {
+  const rcf = lang === "rcf";
+  if (accounts.length === 0) return rcf ? "Mi na pas encore reçu les comptes." : "Je n'ai pas encore reçu les comptes.";
+  const sentences: string[] = [
+    rcf ? `Oté Roland, voici le point sur les ${accounts.length} comptes.` : `Roland, voici le point sur les ${accounts.length} comptes.`,
+  ];
+  for (const account of accounts) {
+    sentences.push(bilanSentence(account, lang));
+    sentences.push(historySentence(account, lang));
+  }
+  const source = marketSource(accounts);
+  if (source) {
+    sentences.push(rcf ? "Maintenant, les marchés." : "Maintenant, les marchés.");
+    for (const market of sortedMarkets(source)) {
+      const info = trendOf(market);
+      sentences.push(`${trendSentence(market, info, lang)} ${outlookSentence(market, info, lang)}`.trim());
+    }
+  }
+  sentences.push(rcf ? "Mi continue de guetter, mi reviens vers ou." : "Je continue de surveiller, je reviens vers toi.");
+  return sentences.join(" ");
+}
+
+export function buildAllAccountsShortUpdate(accounts: AccountBundle[], lang: SpeechLang): string {
+  const rcf = lang === "rcf";
+  if (accounts.length === 0) return rcf ? "Mi na pas encore reçu les comptes." : "Je n'ai pas encore reçu les comptes.";
+  const sentences: string[] = accounts.filter((a) => a.live.account).map((a) => bilanSentence(a, lang));
+  const source = marketSource(accounts);
+  if (source) {
+    const short = buildShortMarketUpdate(source, lang).split(/(?<=\.)\s+/);
+    sentences.push(...short.slice(1));
+  }
+  return sentences.join(" ");
 }
