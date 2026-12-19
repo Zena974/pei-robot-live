@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="PEI Live">
+  <rect width="512" height="512" rx="96" fill="#070b10"/>
+  <rect x="36" y="36" width="440" height="440" rx="84" fill="#0c161c" stroke="#2ee6a6" stroke-width="16"/>
+  <circle cx="368" cy="154" r="28" fill="#3dd68c"/>
+  <text x="256" y="292" text-anchor="middle" font-family="DejaVu Sans, Arial, sans-serif" font-size="132" font-weight="700" fill="#e8eef5">PEI</text>
+  <text x="256" y="372" text-anchor="middle" font-family="DejaVu Sans, Arial, sans-serif" font-size="42" fill="#2ee6a6">LIVE</text>
+</svg>

@@ -1,0 +1,594 @@
+"use client";
+
+import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { formatLot, formatMoney, formatPoints, formatPrice, signedMoney } from "@/lib/format";
+import { approachingBreakout, breakoutGap, marketStatus } from "@/lib/strategy";
+import type { AccountBundle, AccountRecord, TelemetryResponse, TradeRecord } from "@/lib/types";
+import { MARKETS } from "@/lib/types";
+import { formatReunion, formatReunionShort, isStale } from "@/lib/time";
+import { LiveMiniChart } from "@/components/LiveMiniChart";
+import { RobotMascot, type AvatarMode, type RobotMood } from "@/components/RobotMascot";
+import { liveCue, localizeCue, moodLine, spokenText, testVoiceLine, type SpeechLang } from "@/lib/speech";
+
+const ALL = "tous";
+
+function frVoice(): SpeechSynthesisVoice | null {
+  if (typeof window === "undefined" || !window.speechSynthesis) return null;
+  const voices = window.speechSynthesis.getVoices();
+  return (
+    voices.find((v) => v.lang.toLowerCase() === "fr-fr") ||
+    voices.find((v) => v.lang.toLowerCase().startsWith("fr")) ||
+    null
+  );
+}
+
+function speakFrench(text: string, onStart?: () => void, onEnd?: () => void) {
+  if (!window.speechSynthesis) {
+    onEnd?.();
+    return;
+  }
+  const utter = new SpeechSynthesisUtterance(text);
+  utter.lang = "fr-FR";
+  const voice = frVoice();
+  if (voice) utter.voice = voice;
+  utter.rate = 1;
+  utter.onstart = () => onStart?.();
+  utter.onend = () => onEnd?.();
+  utter.onerror = () => onEnd?.();
+  window.speechSynthesis.cancel();
+  onStart?.();
+  window.speechSynthesis.speak(utter);
+  const fallback = Math.min(14000, Math.max(2200, text.length * 75));
+  window.setTimeout(() => {
+    if (!window.speechSynthesis.speaking) onEnd?.();
+  }, fallback);
+}
+
+function robotMood(account: AccountBundle | null, lang: SpeechLang): { mood: RobotMood; label: string } {
+  const markets = account?.live.markets ?? [];
+  if (markets.some((market) => market.positions > 0 || marketStatus(market) === "Cassure déclenchée")) {
+    return { mood: "alert", label: moodLine(lang, "open") };
+  }
+  if (markets.some((market) => approachingBreakout(market))) {
+    return { mood: "alert", label: moodLine(lang, "approach") };
+  }
+  return { mood: "think", label: moodLine(lang, "think") };
+}
+
+export default function HomePage() {
+  const [data, setData] = useState<TelemetryResponse | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string>("6736239");
+  const [marketFilter, setMarketFilter] = useState<string>("Tous");
+  const [voiceOn, setVoiceOn] = useState(false);
+  const [voiceReady, setVoiceReady] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [refreshedAt, setRefreshedAt] = useState<string | null>(null);
+  const [note, setNote] = useState("");
+  const [modal, setModal] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [speaking, setSpeaking] = useState(false);
+  const [lang, setLang] = useState<SpeechLang>("rcf");
+  const [avatar, setAvatar] = useState<AvatarMode>("visage");
+  const [spokenOverride, setSpokenOverride] = useState<string | null>(null);
+  const spoken = useRef<Set<string>>(new Set());
+  const voiceOnRef = useRef(false);
+  const langRef = useRef<SpeechLang>("rcf");
+
+  useEffect(() => {
+    voiceOnRef.current = voiceOn;
+  }, [voiceOn]);
+
+  useEffect(() => {
+    langRef.current = lang;
+  }, [lang]);
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem("pei-voix-dits");
+      if (saved) spoken.current = new Set(JSON.parse(saved) as string[]);
+      setVoiceOn(localStorage.getItem("pei-voix") === "1");
+      const savedLang = localStorage.getItem("pei-langue");
+      if (savedLang === "fr" || savedLang === "rcf") setLang(savedLang);
+      const savedAvatar = localStorage.getItem("pei-avatar");
+      if (savedAvatar === "visage" || savedAvatar === "robot") setAvatar(savedAvatar);
+    } catch {
+      /* stockage local indisponible */
+    }
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/sw.js").catch(() => undefined);
+    }
+    if (window.speechSynthesis) {
+      window.speechSynthesis.getVoices();
+      window.speechSynthesis.onvoiceschanged = () => setVoiceReady(Boolean(frVoice()) || window.speechSynthesis.getVoices().length > 0);
+    }
+  }, []);
+
+  const refresh = useCallback(async (manual = false) => {
+    try {
+      const response = await fetch("/api/telemetry", { cache: "no-store" });
+      if (!response.ok) throw new Error("Lecture des relevés impossible.");
+      const next = (await response.json()) as TelemetryResponse;
+      setData(next);
+      setError(null);
+      if (manual) setRefreshedAt(new Date().toISOString());
+      const pending = next.accounts.flatMap((account) => account.voice.filter((line) => line.speakNow && !spoken.current.has(line.id)));
+      if (pending.length > 0) {
+        const ids = pending.map((line) => line.id);
+        ids.forEach((id) => spoken.current.add(id));
+        localStorage.setItem("pei-voix-dits", JSON.stringify([...spoken.current].slice(-200)));
+        if (voiceOnRef.current) {
+          const line = spokenText(pending[pending.length - 1], langRef.current);
+          setSpokenOverride(line);
+          speakFrench(line, () => setSpeaking(true), () => setSpeaking(false));
+        }
+        fetch("/api/telemetry", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ ids }),
+        }).catch(() => undefined);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Erreur de chargement.");
+    }
+  }, []);
+
+  useEffect(() => {
+    refresh();
+    const timer = window.setInterval(refresh, 5000);
+    return () => window.clearInterval(timer);
+  }, [refresh]);
+
+  const accounts = data?.accounts ?? [];
+  const current = accounts.find((a) => a.meta.id === selected) ?? null;
+  const stale = current ? isStale(current.live.updatedAt) : isStale(data?.updatedAt);
+  const live = current?.live.account;
+
+  const trades = useMemo(() => {
+    const source = selected === ALL ? accounts.flatMap((a) => a.trades.map((t) => ({ ...t, accountId: a.meta.id }))) : (current?.trades ?? []).map((t) => ({ ...t, accountId: current?.meta.id ?? "" }));
+    return source
+      .filter((t) => marketFilter === "Tous" || t.market === marketFilter)
+      .sort((a, b) => b.time.localeCompare(a.time));
+  }, [accounts, current, marketFilter, selected]);
+
+  const voiceLines = selected === ALL ? accounts.flatMap((a) => a.voice) : current?.voice ?? [];
+  const lastVoice = [...voiceLines].sort((a, b) => a.at.localeCompare(b.at)).at(-1);
+  const moodAccount = selected === ALL ? accounts.find((account) => account.meta.id === "6736239") ?? accounts[0] ?? null : current;
+  const mood = robotMood(moodAccount, lang);
+  const fallbackCue = liveCue(moodAccount);
+  const latestLine = lastVoice ? spokenText(lastVoice, lang) : localizeCue(fallbackCue.cue, lang, fallbackCue.market);
+  const bubbleLine = spokenOverride ?? latestLine;
+
+  function enableVoice(on: boolean) {
+    setVoiceOn(on);
+    localStorage.setItem("pei-voix", on ? "1" : "0");
+    if (!on) {
+      window.speechSynthesis?.cancel();
+      setSpeaking(false);
+    }
+  }
+
+  function chooseLang(next: SpeechLang) {
+    setLang(next);
+    localStorage.setItem("pei-langue", next);
+    setSpokenOverride(null);
+  }
+
+  function chooseAvatar(next: AvatarMode) {
+    setAvatar(next);
+    try {
+      localStorage.setItem("pei-avatar", next);
+    } catch {
+      /* stockage local indisponible */
+    }
+  }
+
+  function testVoice() {
+    setVoiceReady(true);
+    const line = testVoiceLine(lang);
+    setSpokenOverride(line);
+    speakFrench(line, () => setSpeaking(true), () => setSpeaking(false));
+    if (!voiceOn) enableVoice(true);
+  }
+
+  async function submitNote(event: FormEvent) {
+    event.preventDefault();
+    if (!current) return;
+    setBusy(true);
+    try {
+      const response = await fetch("/api/notes", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ accountId: current.meta.id, texte: note }),
+      });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.erreur || "Note refusée.");
+      setNote("");
+      await refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Note refusée.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function submitAccount(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setFormError(null);
+    const form = new FormData(event.currentTarget);
+    const body = {
+      login: String(form.get("login") || ""),
+      serveur: String(form.get("serveur") || "Headway-Demo"),
+      nom: String(form.get("nom") || ""),
+      devise: String(form.get("devise") || "USD"),
+      strategie: String(form.get("strategie") || "PEI_CassureM5_Auto_v100"),
+      modeAutonome: form.get("modeAutonome") === "on",
+    };
+    const response = await fetch("/api/accounts", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    const payload = await response.json();
+    if (!response.ok) {
+      setFormError(payload.erreur || "Ajout impossible.");
+      return;
+    }
+    setModal(false);
+    setSelected(payload.account.id);
+    await refresh();
+  }
+
+  return (
+    <main className="app">
+      <header className="topbar">
+        <div className="brandrow">
+          <div>
+            <div className="kicker">PEI Cassure M5</div>
+            <h1>Agent &amp; Robot Live</h1>
+            <p className="muted small">Suivi Roland · heure de La Réunion (UTC+4)</p>
+          </div>
+          <div className="live" aria-live="polite">
+            <span className={stale ? "dot stale" : "dot"} />
+            {stale ? "Relevé ancien de plus de 2 minutes" : "Relevé frais"}
+          </div>
+        </div>
+
+        {selected !== ALL && live && current && (
+          <>
+            <p className="small">
+              Compte {current.meta.login} · {current.meta.server} · {current.meta.currency} · Levier {current.meta.leverage}
+            </p>
+            <div className="metrics">
+              <div className="metric"><span>Solde</span><strong>{formatMoney(live.balance, live.currency)}</strong></div>
+              <div className="metric"><span>Équité</span><strong>{formatMoney(live.equity, live.currency)}</strong></div>
+              <div className="metric"><span>Flottant</span><strong className={live.floating < 0 ? "neg" : "pos"}>{signedMoney(live.floating, live.currency)}</strong></div>
+              <div className="metric"><span>Marge libre</span><strong>{formatMoney(live.freeMargin, live.currency)}</strong></div>
+              <div className="metric"><span>Positions ouvertes</span><strong>{live.openPositions}</strong></div>
+            </div>
+            <div className="badges">
+              <span className={live.connected ? "badge ok" : "badge bad"}>{live.connected ? "Connecté" : "Déconnecté"}</span>
+              <span className={live.autoTrading ? "badge ok" : "badge warn"}>{live.autoTrading ? "AutoTrading ON" : "AutoTrading OFF"}</span>
+              <span className="badge">Magic {live.magic}</span>
+              <span className="badge">Dernier relevé {formatReunion(current.live.updatedAt)}</span>
+            </div>
+          </>
+        )}
+
+        {selected === ALL && (
+          <p className="small muted">Vue consolidée de tous les comptes Headway enregistrés.</p>
+        )}
+
+        {selected !== ALL && current && !live && (
+          <p className="badge warn">Statut : {current.meta.status}</p>
+        )}
+
+        {current?.live.seeded && current.live.seedLabel && (
+          <p className="seednote">{current.live.seedLabel}. Les relevés suivants remplaceront cette photographie dès que le pont MT5 publiera.</p>
+        )}
+
+        <div className="actions">
+          <button className="btn primary" onClick={() => refresh(true)}>Actualiser maintenant</button>
+          {refreshedAt && <span className="muted small">Page relue à {formatReunion(refreshedAt)}</span>}
+        </div>
+        {error && <p className="erreur">{error}</p>}
+      </header>
+
+      <section className="account-switch">
+        <div className="chips">
+          <button className={selected === ALL ? "chip active" : "chip"} onClick={() => setSelected(ALL)}>Tous les comptes</button>
+          {accounts.map((account) => (
+            <button
+              key={account.meta.id}
+              className={selected === account.meta.id ? "chip active" : "chip"}
+              onClick={() => setSelected(account.meta.id)}
+            >
+              {account.meta.label} · {account.meta.login}
+            </button>
+          ))}
+        </div>
+        <button className="btn" onClick={() => setModal(true)}>Ajouter un compte MT5 Headway</button>
+      </section>
+
+      <section className="voicebar">
+        <RobotMascot
+          mood={mood.mood}
+          speaking={speaking}
+          line={bubbleLine}
+          moodLabel={speaking ? moodLine(lang, "speak") : mood.label}
+          avatar={avatar}
+        />
+        <div className="brandrow">
+          <div>
+            <div className="kicker">Voix de l&apos;Agent</div>
+            <p className="voice-text">{bubbleLine}</p>
+            <p className="muted small">{lastVoice ? formatReunion(lastVoice.at) : "En attente du premier commentaire."}</p>
+          </div>
+          <div className="actions">
+            <button className={voiceOn ? "btn danger" : "btn primary"} onClick={() => enableVoice(!voiceOn)}>
+              {voiceOn ? "Couper la voix" : "Activer la voix"}
+            </button>
+            <button className="btn" onClick={testVoice}>Tester la voix</button>
+            <div className="lang-toggle" role="group" aria-label="Langue de la voix">
+              <button className={lang === "fr" ? "chip active" : "chip"} onClick={() => chooseLang("fr")}>Français</button>
+              <button className={lang === "rcf" ? "chip active" : "chip"} onClick={() => chooseLang("rcf")}>Créole 974</button>
+            </div>
+            <div className="lang-toggle" role="group" aria-label="Affichage de l'agent">
+              <button className={avatar === "visage" ? "chip active" : "chip"} onClick={() => chooseAvatar("visage")} aria-pressed={avatar === "visage"}>Visage</button>
+              <button className={avatar === "robot" ? "chip active" : "chip"} onClick={() => chooseAvatar("robot")} aria-pressed={avatar === "robot"}>Robot</button>
+            </div>
+          </div>
+        </div>
+        <p className="muted small">
+          {voiceOn
+            ? lang === "rcf"
+              ? "La voix est active : le robot cause en créole 974, lu avec la voix française du téléphone."
+              : "La voix est active : les nouveaux commentaires sont lus en français."
+            : "La voix est coupée. Touchez « Tester la voix » pour autoriser le son sur le téléphone."}
+          {voiceReady ? "" : ""}
+        </p>
+      </section>
+
+      {selected === ALL && (
+        <section className="panel">
+          <h2>Tous les comptes</h2>
+          <div className="overview">
+            {accounts.map((account) => (
+              <article key={account.meta.id}>
+                <strong>{account.meta.label} · {account.meta.login}</strong>
+                <p className="small muted">{account.meta.server} · {account.meta.strategy} · {account.meta.status}</p>
+                {account.live.account ? (
+                  <p>
+                    Solde {formatMoney(account.live.account.balance, account.live.account.currency)} · Équité {formatMoney(account.live.account.equity, account.live.account.currency)} · Flottant {signedMoney(account.live.account.floating, account.live.account.currency)}
+                  </p>
+                ) : (
+                  <p>En attente du premier relevé MT5.</p>
+                )}
+                <button className="btn" onClick={() => setSelected(account.meta.id)}>Ouvrir ce compte</button>
+              </article>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {selected !== ALL && current && (
+        <div className="grid-2">
+          <AgentPanel account={current} lang={lang} note={note} setNote={setNote} onSubmit={submitNote} busy={busy} />
+          <section className="panel">
+            <h2>Robot — les 4 marchés M5</h2>
+            <p className="muted small">{current.meta.strategy} · Magic 778100 · spread maximum 40 pts</p>
+            <div className="markets">
+              {(current.live.markets.length ? current.live.markets : []).map((market) => {
+                const status = marketStatus(market);
+                const gap = breakoutGap(market);
+                const spreadRatio = Math.min(100, (market.spread / market.spreadMax) * 100);
+                const proximity = Math.max(0, Math.min(100, 100 - (Math.max(gap, 0) / 1200) * 100));
+                return (
+                  <article className="market" key={market.symbol}>
+                    <header>
+                      <strong>{market.symbol}</strong>
+                      <span className={market.direction === "VENTE seule" ? "dir-sell" : "dir-buy"}>{market.direction}</span>
+                    </header>
+                    <p className="small muted">
+                      TP/SL {market.tp}/{market.sl} pts · lot {formatLot(market.lot)} · M5 · {market.lookback} bougies
+                    </p>
+                    <div className="quotes">
+                      <div><span className="muted small">Bid</span><div>{formatPrice(market.bid)}</div></div>
+                      <div><span className="muted small">Ask</span><div>{formatPrice(market.ask)}</div></div>
+                      <div><span className="muted small">Spread</span><div>{market.spread}/{market.spreadMax}</div></div>
+                    </div>
+                    <div className={market.spread > market.spreadMax ? "spreadbar hot" : "spreadbar"} aria-label={`Spread ${market.spread} sur ${market.spreadMax}`}>
+                      <i style={{ width: `${spreadRatio}%` }} />
+                    </div>
+                    <p className="small">
+                      Cassure : dernier close M5 {formatPrice(market.close1)} · niveau {formatPrice(market.niveau)} · écart {formatPoints(gap)} pts
+                    </p>
+                    <div className="gapbar" aria-label="Proximité de la cassure">
+                      <i style={{ width: `${market.positions > 0 || gap < 0 ? 100 : proximity}%` }} />
+                    </div>
+                    <div className="badges">
+                      <span className={status === "En attente de cassure" ? "badge" : "badge ok"}>{status}</span>
+                      {approachingBreakout(market) && <span className="badge warn">Approche de la cassure</span>}
+                    </div>
+                    <p className="small">Dernière action : {market.derniereAction}</p>
+                  </article>
+                );
+              })}
+              {current.live.markets.length === 0 && <p className="muted">Aucun marché reçu pour ce compte. Le pont MT5 n&apos;a pas encore publié.</p>}
+            </div>
+          </section>
+        </div>
+      )}
+
+      <section className="panel">
+        <h2>Ordres et trades du robot</h2>
+        <LiveMiniChart
+          markets={(selected === ALL ? accounts.find((a) => a.meta.id === "6736239") ?? accounts[0] : current)?.live.markets ?? []}
+          trades={(selected === ALL ? accounts.find((a) => a.meta.id === "6736239") ?? accounts[0] : current)?.trades ?? []}
+        />
+        <div className="chips">
+          {["Tous", ...MARKETS].map((market) => (
+            <button key={market} className={marketFilter === market ? "chip active" : "chip"} onClick={() => setMarketFilter(market)}>
+              {market}
+            </button>
+          ))}
+        </div>
+        <div className="tablewrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Heure</th>
+                <th>Compte</th>
+                <th>Marché</th>
+                <th>Sens</th>
+                <th>Lot</th>
+                <th>Entrée</th>
+                <th>SL</th>
+                <th>TP</th>
+                <th>Ticket</th>
+                <th>Statut</th>
+                <th>PnL</th>
+                <th>Contrôle du point d&apos;entrée</th>
+              </tr>
+            </thead>
+            <tbody>
+              {trades.map((trade) => (
+                <TradeRow key={`${trade.accountId}-${trade.ticket}`} trade={trade} />
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <div className="cards">
+          {trades.map((trade) => (
+            <article className="tradecard" key={`${trade.accountId}-${trade.ticket}-m`}>
+              <strong>{trade.market} · {trade.side} · {trade.status}</strong>
+              <span className="small">{formatReunion(trade.time)} · compte {trade.accountId}</span>
+              <span>Lot {formatLot(trade.lot)} · entrée {formatPrice(trade.entry)} · SL {formatPrice(trade.sl)} · TP {formatPrice(trade.tp)}</span>
+              <span>Ticket {trade.ticket} · PnL {trade.pnl === null ? "en cours" : signedMoney(trade.pnl)}</span>
+              <span>Contrôle du point d&apos;entrée : {trade.entryCheck}</span>
+            </article>
+          ))}
+        </div>
+        {trades.length === 0 && <p className="muted">Aucun trade pour ce filtre.</p>}
+      </section>
+
+      {modal && (
+        <div className="modal-back" role="dialog" aria-modal="true" aria-labelledby="ajout-compte">
+          <form className="modal" onSubmit={submitAccount}>
+            <h2 id="ajout-compte">Ajouter un compte MT5 Headway</h2>
+            <p className="notice">
+              N&apos;indiquez aucun mot de passe ici. Une fois le compte ajouté, son statut passe à « En attente de connexion MT5 ».
+              Chef de cabinet le connecte ensuite de façon sécurisée avec le mot de passe conservé dans votre Vault, puis diffuse ses relevés en direct dans cette application.
+            </p>
+            <label>Numéro de compte
+              <input name="login" inputMode="numeric" required placeholder="Numéro du compte" />
+            </label>
+            <label>Serveur
+              <select name="serveur" defaultValue="Headway-Demo">
+                <option value="Headway-Demo">Headway-Demo</option>
+                <option value="Headway-Real">Headway-Real</option>
+              </select>
+            </label>
+            <label>Nom / libellé
+              <input name="nom" placeholder="Compte secondaire" />
+            </label>
+            <label>Devise
+              <input name="devise" defaultValue="USD" />
+            </label>
+            <label>Stratégie
+              <input name="strategie" defaultValue="PEI_CassureM5_Auto_v100" />
+            </label>
+            <label className="check">
+              <input name="modeAutonome" type="checkbox" defaultChecked /> Mode autonome
+            </label>
+            {formError && <p className="erreur">{formError}</p>}
+            <div className="actions">
+              <button className="btn primary" type="submit">Enregistrer le compte</button>
+              <button className="btn" type="button" onClick={() => setModal(false)}>Annuler</button>
+            </div>
+          </form>
+        </div>
+      )}
+    </main>
+  );
+}
+
+function TradeRow({ trade }: { trade: TradeRecord & { accountId: string } }) {
+  return (
+    <tr>
+      <td>{formatReunionShort(trade.time)}</td>
+      <td>{trade.accountId}</td>
+      <td>{trade.market}</td>
+      <td>{trade.side}</td>
+      <td>{formatLot(trade.lot)}</td>
+      <td>{formatPrice(trade.entry)}</td>
+      <td>{formatPrice(trade.sl)}</td>
+      <td>{formatPrice(trade.tp)}</td>
+      <td>{trade.ticket}</td>
+      <td>{trade.status}</td>
+      <td>{trade.pnl === null ? "—" : signedMoney(trade.pnl)}</td>
+      <td>{trade.entryCheck}</td>
+    </tr>
+  );
+}
+
+function AgentPanel({
+  account,
+  lang,
+  note,
+  setNote,
+  onSubmit,
+  busy,
+}: {
+  account: AccountBundle;
+  lang: SpeechLang;
+  note: string;
+  setNote: (value: string) => void;
+  onSubmit: (event: FormEvent) => void;
+  busy: boolean;
+}) {
+  const log = [...account.agentLog].sort((a, b) => b.at.localeCompare(a.at));
+  const voice = [...account.voice].sort((a, b) => b.at.localeCompare(a.at));
+  return (
+    <section className="panel">
+      <h2>Chef de cabinet — Patron des lots &amp; décisions</h2>
+      <p className="muted small">Le petit robot ci-dessus suit les 4 marchés M5 et commente à voix haute.</p>
+      <div className="badges">
+        <span className="badge ok">
+          {account.meta.autonomous
+            ? `Gestion autonome des lots et réglages sur ${account.meta.login}`
+            : `Mode manuel sur ${account.meta.login}`}
+        </span>
+        <span className="badge">{account.meta.status}</span>
+      </div>
+      <div className="rules">
+        <p><strong>Règles actives.</strong> Cassure M5 sur 12 bougies. BOOM en vente seule : Close[1] &lt; Min(Low[2..13]). CRASH en achat seul : Close[1] &gt; Max(High[2..13]). Une position maximum par marché. Spread maximum 40 points.</p>
+        <p><strong>Politique de lot.</strong> 0,01 lot, soit environ 2 USD de risque sur un stop de 200 points et environ 3 USD sur un stop de 300 points. Montée progressive prévue selon la croissance du solde.</p>
+      </div>
+      <h3>Commentaires parlés</h3>
+      <div className="journal">
+        {voice.map((line) => (
+          <div className="event" key={line.id}>
+            <time>{formatReunion(line.at)}</time>
+            <div>{spokenText(line, lang)}</div>
+          </div>
+        ))}
+        {voice.length === 0 && <p className="muted">Aucun commentaire vocal pour ce compte.</p>}
+      </div>
+      <h3>Journal de l&apos;Agent</h3>
+      <div className="journal">
+        {log.map((event) => (
+          <div className="event" key={event.id}>
+            <time>{formatReunion(event.at)} · {event.source === "roland" ? "Note de Roland" : event.source === "systeme" ? "Système" : "Agent"}</time>
+            <div>{event.text}</div>
+          </div>
+        ))}
+      </div>
+      <form className="noteform" onSubmit={onSubmit}>
+        <label htmlFor="note-agent">Ajouter une note ou une décision</label>
+        <textarea id="note-agent" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Ex. : conserver le lot 0,01 tant que le solde reste sous 150 USD." />
+        <button className="btn primary" disabled={busy || note.trim().length < 2} type="submit">Enregistrer la note</button>
+      </form>
+    </section>
+  );
+}
