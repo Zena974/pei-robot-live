@@ -451,28 +451,41 @@ export function withSharedMarkets(account: AccountBundle, accounts: AccountBundl
   return { ...account, live: { ...account.live, markets } };
 }
 
+export function buildDialogueOnlyScript(account: AccountBundle, lang: SpeechLang): string {
+  const markets = sortedMarkets(account);
+  if (markets.length === 0) {
+    return lang === "rcf"
+      ? "Premier robot : mi reçois pas encore les données des marchés pou ce compte."
+      : "Premier robot : je ne reçois pas encore les données des marchés pour ce compte.";
+  }
+  return robotDialogueSpeech(markets, account.trades ?? [], lang, false).filter(Boolean).join(" ");
+}
+
 export function buildMarketBriefing(account: AccountBundle, lang: SpeechLang): string {
   const rcf = lang === "rcf";
-  const sentences: string[] = [introSentence(lang), bilanSentence(account, lang), historySentence(account, lang), ...tradeExplanationSpeech(account, lang, false)];
   const markets = sortedMarkets(account);
+  const sentences: string[] = [introSentence(lang), bilanSentence(account, lang)];
+  if (markets.length > 0) sentences.push(...robotDialogueSpeech(markets, account.trades ?? [], lang, false));
+  sentences.push(historySentence(account, lang), ...tradeExplanationSpeech(account, lang, false));
   if (markets.length === 0) {
     sentences.push(rcf ? "Mi reçois pas les données des marchés pou ce compte." : "Je ne reçois pas les données des marchés pour ce compte.");
   } else {
-    sentences.push(rcf ? "Maintenant, les marchés." : "Maintenant, les marchés.");
+    sentences.push(rcf ? "Maintenant, le détail des marchés." : "Maintenant, le détail des marchés.");
     for (const market of markets) {
       const info = trendOf(market);
       sentences.push(`${trendSentence(market, info, lang)} ${h1Sentence(market, info, lang)} ${macdAdxSentence(market, lang)} ${outlookSentence(market, info, lang)}`.replace(/\s+/g, " ").trim());
     }
   }
-  if (markets.length > 0) sentences.push(...robotDialogueSpeech(markets, account.trades ?? [], lang, false));
   sentences.push(rcf ? "Mi continue de guetter, mi reviens vers ou." : "Je continue de surveiller, je reviens vers toi.");
   return sentences.filter(Boolean).join(" ");
 }
 
 export function buildShortMarketUpdate(account: AccountBundle, lang: SpeechLang): string {
   const rcf = lang === "rcf";
-  const sentences: string[] = [bilanSentence(account, lang), ...tradeExplanationSpeech(account, lang, true)];
   const markets = sortedMarkets(account);
+  const sentences: string[] = [bilanSentence(account, lang)];
+  if (markets.length > 0) sentences.push(...robotDialogueSpeech(markets, account.trades ?? [], lang, true));
+  sentences.push(...tradeExplanationSpeech(account, lang, true));
   const known = markets.map((m) => ({ m, info: trendOf(m) })).filter((x) => x.info.trend !== "unknown");
   if (known.length > 0) {
     const bits = known.map(({ m, info }) => {
@@ -510,7 +523,6 @@ export function buildShortMarketUpdate(account: AccountBundle, lang: SpeechLang)
       );
     }
   }
-  if (markets.length > 0) sentences.push(...robotDialogueSpeech(markets, account.trades ?? [], lang, true));
   return sentences.filter(Boolean).join(" ");
 }
 
@@ -533,12 +545,13 @@ export function buildAllAccountsBriefing(accounts: AccountBundle[], lang: Speech
   sentences.push(...allAccountsExplanationSpeech(accounts, lang));
   const source = marketSource(accounts);
   if (source) {
-    sentences.push(rcf ? "Maintenant, les marchés." : "Maintenant, les marchés.");
-    for (const market of sortedMarkets(source)) {
+    const sourceMarkets = sortedMarkets(source);
+    if (sourceMarkets.length > 0) sentences.push(...robotDialogueSpeech(sourceMarkets, source.trades ?? [], lang, false));
+    sentences.push(rcf ? "Maintenant, le détail des marchés." : "Maintenant, le détail des marchés.");
+    for (const market of sourceMarkets) {
       const info = trendOf(market);
       sentences.push(`${trendSentence(market, info, lang)} ${h1Sentence(market, info, lang)} ${macdAdxSentence(market, lang)} ${outlookSentence(market, info, lang)}`.replace(/\s+/g, " ").trim());
     }
-    sentences.push(...robotDialogueSpeech(sortedMarkets(source), source.trades ?? [], lang, false));
   }
   sentences.push(rcf ? "Mi continue de guetter, mi reviens vers ou." : "Je continue de surveiller, je reviens vers toi.");
   return sentences.join(" ");

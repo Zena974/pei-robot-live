@@ -9,11 +9,12 @@ import { formatReunion, formatReunionShort, isStale } from "@/lib/time";
 import { LiveMiniChart } from "@/components/LiveMiniChart";
 import { MacdAdxChart } from "@/components/MacdAdxChart";
 import { VerifierRobot } from "@/components/VerifierRobot";
-import { stripSpeakerMarks } from "@/lib/alignment";
+import { R1_MARK, R2_MARK, splitBySpeaker, stripSpeakerMarks } from "@/lib/alignment";
 import { RobotMascot, type AvatarMode, type RobotMood } from "@/components/RobotMascot";
 import {
   buildAllAccountsBriefing,
   buildAllAccountsShortUpdate,
+  buildDialogueOnlyScript,
   buildMarketBriefing,
   buildShortMarketUpdate,
   liveCue,
@@ -29,7 +30,7 @@ const ALL = "tous";
 
 type PodcastPhase = "off" | "speaking" | "waiting";
 
-const APP_BUILD = "Radio v9 · Duo Robots";
+const APP_BUILD = "Radio v10 · Dialogue Duo";
 
 /** Flux radio MP3 continu généré par le serveur (comme une radio en direct, continue écran éteint). */
 function radioStreamUrl(account: string, lang: SpeechLang, mode: "full" | "short"): string {
@@ -37,28 +38,49 @@ function radioStreamUrl(account: string, lang: SpeechLang, mode: "full" | "short
   return `/api/audio-stream?${params.toString()}`;
 }
 
-function frVoice(): SpeechSynthesisVoice | null {
+function frVoice(speaker: 1 | 2 = 1): SpeechSynthesisVoice | null {
   if (typeof window === "undefined" || !window.speechSynthesis) return null;
   const voices = window.speechSynthesis.getVoices();
+  const frVoices = voices.filter((v) => v.lang.toLowerCase().startsWith("fr"));
+  if (frVoices.length === 0) return null;
+  const r1 =
+    frVoices.find((v) => /henri|thomas|paul|nicolas|male|homme/i.test(v.name)) ||
+    frVoices.find((v) => v.lang.toLowerCase() === "fr-fr") ||
+    frVoices[0];
+  if (speaker === 1) return r1;
   return (
-    voices.find((v) => v.lang.toLowerCase() === "fr-fr") ||
-    voices.find((v) => v.lang.toLowerCase().startsWith("fr")) ||
-    null
+    frVoices.find((v) => v !== r1 && /denise|am[eé]lie|audrey|eloise|marie|julie|female|femme/i.test(v.name)) ||
+    frVoices.find((v) => v !== r1) ||
+    r1
   );
 }
 
 let speakToken = 0;
 
-/** Lit un texte, découpé en phrases pour éviter les coupures des longues lectures (Chrome, mobile). */
-function speakFrench(text: string, onStart?: () => void, onEnd?: () => void) {
-  text = stripSpeakerMarks(text);
+/** Lit un texte en respectant les tours [R1]/[R2] (deux voix distinctes + suivi du robot qui parle). */
+function speakFrench(
+  rawText: string,
+  onStart?: () => void,
+  onEnd?: () => void,
+  onSpeaker?: (speaker: 1 | 2) => void,
+) {
   if (!window.speechSynthesis) {
     onEnd?.();
     return;
   }
   const token = ++speakToken;
-  const chunks = (text.match(/[^.!?]+[.!?]*\s*/g) ?? [text]).map((c) => c.trim()).filter(Boolean);
-  const voice = frVoice();
+  const runs = splitBySpeaker(rawText);
+  const queue: { speaker: 1 | 2; text: string }[] = [];
+  for (const run of runs) {
+    const clean = stripSpeakerMarks(run.text).trim();
+    if (!clean) continue;
+    const parts = (clean.match(/[^.!?]+[.!?]*\s*/g) ?? [clean]).map((c) => c.trim()).filter(Boolean);
+    for (const part of parts) queue.push({ speaker: run.speaker, text: part });
+  }
+  if (queue.length === 0) {
+    onEnd?.();
+    return;
+  }
   window.speechSynthesis.cancel();
   onStart?.();
   let index = 0;
@@ -67,21 +89,25 @@ function speakFrench(text: string, onStart?: () => void, onEnd?: () => void) {
   };
   const next = () => {
     if (token !== speakToken) return;
-    if (index >= chunks.length) {
+    if (index >= queue.length) {
       finish();
       return;
     }
-    const utter = new SpeechSynthesisUtterance(chunks[index++]);
+    const item = queue[index++];
+    onSpeaker?.(item.speaker);
+    const utter = new SpeechSynthesisUtterance(item.text);
     utter.lang = "fr-FR";
+    const voice = frVoice(item.speaker);
     if (voice) utter.voice = voice;
-    utter.rate = 1;
+    utter.rate = item.speaker === 2 ? 1.04 : 1;
+    utter.pitch = item.speaker === 2 ? 1.18 : 0.96;
     utter.onend = () => next();
     utter.onerror = () => finish();
     window.speechSynthesis.speak(utter);
   };
   next();
-  // Filet de sécurité si le navigateur n'envoie jamais onend.
-  const fallback = Math.max(4000, text.length * 110);
+  const totalLen = queue.reduce((n, q) => n + q.text.length, 0);
+  const fallback = Math.max(4000, totalLen * 110);
   window.setTimeout(() => {
     if (token === speakToken && !window.speechSynthesis.speaking && !window.speechSynthesis.pending) onEnd?.();
   }, fallback);
@@ -111,6 +137,10 @@ export default function HomePage() {
   const [modal, setModal] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [speaking, setSpeaking] = useState(false);
+  const [activeSpeaker, setActiveSpeaker] = useState<1 | 2 | null>(null);
+  const [dialoguePlaying, setDialoguePlaying] = useState(false);
+  const dialogueAudioRef = useRef<HTMLAudioElement | null>(null);
+  const dialogueTokenRef = useRef(0);
   const [lang, setLang] = useState<SpeechLang>("rcf");
   const [avatar, setAvatar] = useState<AvatarMode>("visage");
   const [spokenOverride, setSpokenOverride] = useState<string | null>(null);
@@ -179,7 +209,7 @@ export default function HomePage() {
         if (voiceOnRef.current && !podcastRef.current) {
           const line = spokenText(pending[pending.length - 1], langRef.current);
           setSpokenOverride(line);
-          speakFrench(line, () => setSpeaking(true), () => setSpeaking(false));
+          speakFrench(line, () => setSpeaking(true), () => { setSpeaking(false); setActiveSpeaker(null); }, (s) => setActiveSpeaker(s));
         } else if (voiceOnRef.current) {
           setSpokenOverride(spokenText(pending[pending.length - 1], langRef.current));
         }
@@ -241,7 +271,7 @@ export default function HomePage() {
   function speakBriefing(short: boolean) {
     const text = briefingText(short);
     setSpokenOverride(text);
-    speakFrench(text, () => setSpeaking(true), () => setSpeaking(false));
+    speakFrench(text, () => setSpeaking(true), () => { setSpeaking(false); setActiveSpeaker(null); }, (s) => setActiveSpeaker(s));
   }
 
   // ---------------------------------------------------------------------------
@@ -334,7 +364,7 @@ export default function HomePage() {
     setPodcastPhase("off");
     const line = text ?? briefingText(false);
     setSpokenOverride(line);
-    speakFrench(line, () => setSpeaking(true), () => setSpeaking(false));
+    speakFrench(line, () => setSpeaking(true), () => { setSpeaking(false); setActiveSpeaker(null); }, (s) => setActiveSpeaker(s));
   }
 
   function onAudioEnded() {
@@ -368,6 +398,7 @@ export default function HomePage() {
 
   /** Active la radio et lance le flux (appelé directement depuis un clic pour débloquer l'audio mobile). */
   function startPodcast(mode: "full" | "short") {
+    stopDialogue();
     podcastRef.current = true;
     radioErrorsRef.current = 0;
     window.speechSynthesis?.cancel();
@@ -377,6 +408,104 @@ export default function HomePage() {
     requestWakeLock();
     if (!voiceOnRef.current) enableVoice(true);
     connectRadio(mode, true);
+  }
+
+  function stopDialogue() {
+    dialogueTokenRef.current++;
+    const audio = dialogueAudioRef.current;
+    if (audio) {
+      audio.pause();
+      audio.removeAttribute("src");
+      audio.load();
+    }
+    window.speechSynthesis?.cancel();
+    speakToken++;
+    setDialoguePlaying(false);
+    setSpeaking(false);
+    setActiveSpeaker(null);
+  }
+
+  async function playDialogue() {
+    if (dialoguePlaying) {
+      stopDialogue();
+      return;
+    }
+    if (podcastRef.current) stopPodcast();
+    window.speechSynthesis?.cancel();
+    speakToken++;
+    const token = ++dialogueTokenRef.current;
+    const list = dataRef.current?.accounts ?? [];
+    const wanted = selectedRef.current;
+    const raw =
+      (wanted !== ALL ? list.find((a) => a.meta.id === wanted) : undefined) ??
+      list.find((a) => a.meta.id === "6736239") ??
+      list[0];
+    const target = raw ? withSharedMarkets(raw, list) : null;
+    const script = target
+      ? buildDialogueOnlyScript(target, langRef.current)
+      : "Premier robot : en attente des données MT5. " + R2_MARK + " Deuxième robot : je surveille dès que les marchés arrivent.";
+    const runs = splitBySpeaker(script);
+    if (runs.length === 0) return;
+
+    setDialoguePlaying(true);
+    setSpeaking(true);
+    setSpokenOverride(stripSpeakerMarks(script));
+
+    const langParam = langRef.current === "rcf" ? "rcf" : "fr";
+    // Précharge toutes les répliques en parallèle pour que le petit chien enchaîne sans aucun délai !
+    const fetches = runs.map((run) => {
+      const marked = (run.speaker === 2 ? R2_MARK : R1_MARK) + " " + run.text;
+      const url = `/api/audio-briefing?lang=${langParam}&text=${encodeURIComponent(marked)}&t=${Date.now()}`;
+      return fetch(url)
+        .then((r) => (r.ok ? r.blob() : Promise.reject(new Error(`HTTP ${r.status}`))))
+        .then((blob) => URL.createObjectURL(blob));
+    });
+
+    const objectUrls: string[] = [];
+    try {
+      const audio = dialogueAudioRef.current;
+      if (!audio) throw new Error("audio absent");
+      for (let i = 0; i < runs.length; i++) {
+        if (dialogueTokenRef.current !== token) break;
+        const blobUrl = await fetches[i];
+        objectUrls.push(blobUrl);
+        if (dialogueTokenRef.current !== token) break;
+        setActiveSpeaker(runs[i].speaker);
+        setSpeaking(true);
+        await new Promise<void>((resolve, reject) => {
+          audio.onended = () => resolve();
+          audio.onerror = () => reject(new Error("lecture audio impossible"));
+          audio.src = blobUrl;
+          const p = audio.play();
+          if (p) p.catch(reject);
+        });
+      }
+    } catch {
+      if (dialogueTokenRef.current === token) {
+        speakFrench(
+          script,
+          () => setSpeaking(true),
+          () => {
+            if (dialogueTokenRef.current === token) {
+              setDialoguePlaying(false);
+              setSpeaking(false);
+              setActiveSpeaker(null);
+            }
+          },
+          (s) => {
+            if (dialogueTokenRef.current === token) setActiveSpeaker(s);
+          },
+        );
+        for (const u of objectUrls) URL.revokeObjectURL(u);
+        return;
+      }
+    }
+    for (const u of objectUrls) URL.revokeObjectURL(u);
+    if (dialogueTokenRef.current === token) {
+      setDialoguePlaying(false);
+      setSpeaking(false);
+      setActiveSpeaker(null);
+    }
   }
 
   function stopPodcast() {
@@ -389,6 +518,7 @@ export default function HomePage() {
     }
     setPodcastPhase("off");
     setSpeaking(false);
+    setActiveSpeaker(null);
     setMediaState("none");
     releaseWakeLock();
   }
@@ -410,6 +540,17 @@ export default function HomePage() {
   }
 
   useEffect(() => {
+    if (podcastPhase !== "speaking" || dialoguePlaying) return;
+    setActiveSpeaker(1);
+    const toDog = window.setTimeout(() => setActiveSpeaker(2), 9000);
+    const backR1 = window.setTimeout(() => setActiveSpeaker(1), 26000);
+    return () => {
+      window.clearTimeout(toDog);
+      window.clearTimeout(backR1);
+    };
+  }, [podcastPhase, dialoguePlaying]);
+
+  useEffect(() => {
     const onVisible = () => {
       if (document.visibilityState === "visible" && podcastRef.current) requestWakeLock();
     };
@@ -426,7 +567,7 @@ export default function HomePage() {
       if (window.speechSynthesis && (window.speechSynthesis.speaking || window.speechSynthesis.pending)) return;
       const text = briefingText(true);
       setSpokenOverride(text);
-      speakFrench(text, () => setSpeaking(true), () => setSpeaking(false));
+      speakFrench(text, () => setSpeaking(true), () => { setSpeaking(false); setActiveSpeaker(null); }, (s) => setActiveSpeaker(s));
     }, 60000);
     return () => window.clearInterval(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -462,7 +603,7 @@ export default function HomePage() {
     if (podcastRef.current) stopPodcast();
     const line = testVoiceLine(lang);
     setSpokenOverride(line);
-    speakFrench(line, () => setSpeaking(true), () => setSpeaking(false));
+    speakFrench(line, () => setSpeaking(true), () => { setSpeaking(false); setActiveSpeaker(null); }, (s) => setActiveSpeaker(s));
     if (!voiceOn) enableVoice(true);
   }
 
@@ -516,6 +657,7 @@ export default function HomePage() {
 
   return (
     <main className="app">
+      <audio ref={dialogueAudioRef} playsInline preload="none" style={{ display: "none" }} />
       <audio
         ref={audioRef}
         playsInline
@@ -610,16 +752,19 @@ export default function HomePage() {
         <div className="duo-robots">
         <RobotMascot
           mood={mood.mood}
-          speaking={speaking}
+          speaking={speaking && activeSpeaker !== 2}
           line={bubbleLine}
-          moodLabel={speaking ? moodLine(lang, "speak") : mood.label}
+          moodLabel={speaking && activeSpeaker !== 2 ? moodLine(lang, "speak") : mood.label}
           avatar={avatar}
         />
         <VerifierRobot
           markets={duoAccount?.live.markets ?? []}
           trades={duoAccount?.trades ?? []}
-          speaking={speaking}
+          speaking={speaking && activeSpeaker === 2}
+          activeSpeaker={speaking ? activeSpeaker : null}
           accountLabel={duoAccount ? `Compte ${duoAccount.meta.login}` : undefined}
+          onPlayDialogue={playDialogue}
+          dialoguePlaying={dialoguePlaying}
         />
         </div>
         <div className="brandrow">

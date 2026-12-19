@@ -1,5 +1,7 @@
 "use client";
 
+import { useEffect, useRef } from "react";
+
 export type RobotMood = "think" | "alert";
 export type AvatarMode = "visage" | "robot";
 
@@ -16,16 +18,32 @@ export function RobotMascot({
   moodLabel: string;
   avatar?: AvatarMode;
 }) {
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  useEffect(() => {
+    const v = videoRef.current;
+    if (!v) return;
+    if (speaking) {
+      v.play().catch(() => undefined);
+    } else {
+      v.pause();
+      try {
+        v.currentTime = 0;
+      } catch {
+        /* vidéo pas encore prête */
+      }
+    }
+  }, [speaking, avatar]);
+
   return (
     <div className={`robot-stage mood-${mood}${speaking ? " is-speaking" : ""}`}>
       {avatar === "visage" ? (
         <div className={`avatar-figure${speaking ? " is-speaking" : ""} mood-${mood}`} role="img" aria-label="Avatar trader 974">
           <div className="avatar-ring">
             <video
+              ref={videoRef}
               className="avatar-video object-cover"
               src="/avatar-trader-974.mp4?v=2"
               poster="/avatar-trader-974.jpg?v=2"
-              autoPlay
               loop
               muted
               playsInline

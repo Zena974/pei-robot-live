@@ -17,7 +17,17 @@ function voiceFor(speaker: Speaker): string {
 }
 const EDGE_TIMEOUT_MS = 40000;
 const GOOGLE_CHUNK = 180;
-const MAX_TEXT = 3000;
+const MAX_TEXT = 8000;
+
+export function speakersInText(text: string): string {
+  const runs = splitBySpeaker(text);
+  const seen: string[] = [];
+  for (const r of runs) {
+    const tag = r.speaker === 2 ? "r2" : "r1";
+    if (!seen.includes(tag)) seen.push(tag);
+  }
+  return seen.length > 0 ? seen.join(",") : "r1";
+}
 
 function cleanText(text: string): string {
   return text.replace(/\s+/g, " ").trim().slice(0, MAX_TEXT);
