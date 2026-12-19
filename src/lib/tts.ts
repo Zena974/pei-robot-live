@@ -150,3 +150,91 @@ export async function synthesizeFrenchMp3(rawText: string): Promise<TtsResult> {
   }
   return { audio: await googleTts(text), engine: "google-tts" };
 }
+
+// ---------------------------------------------------------------------------
+// Radio : synthèse morceau par morceau, pour que la voix démarre vite.
+// edge-tts (2 essais) puis Google TTS en secours, sans ffmpeg (absent sur Render).
+// ---------------------------------------------------------------------------
+
+const EDGE_CHUNK_TIMEOUT_MS = 15000;
+
+async function edgeChunk(text: string): Promise<Buffer> {
+  const tts = new MsEdgeTTS();
+  try {
+    await withTimeout(tts.setMetadata(EDGE_VOICE, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3), EDGE_CHUNK_TIMEOUT_MS, "edge-tts");
+    const { audioStream } = tts.toStream(escapeXml(text));
+    const audio = await withTimeout(
+      new Promise<Buffer>((resolve, reject) => {
+        const chunks: Buffer[] = [];
+        audioStream.on("data", (chunk: Buffer) => chunks.push(Buffer.from(chunk)));
+        audioStream.on("end", () => resolve(Buffer.concat(chunks)));
+        audioStream.on("error", (error: Error) => reject(error));
+      }),
+      EDGE_CHUNK_TIMEOUT_MS,
+      "edge-tts",
+    );
+    if (audio.length < 300) throw new Error("edge-tts : audio vide");
+    return stripId3(audio);
+  } finally {
+    try {
+      tts.close();
+    } catch {
+      /* connexion déjà fermée */
+    }
+  }
+}
+
+/** Synthétise un morceau : edge-tts, nouvel essai si échec, puis Google (MP3 24 kHz mono 64 kb/s, tags ID3 retirés). */
+export async function synthesizeChunkMp3(rawText: string): Promise<TtsResult> {
+  const text = cleanText(rawText);
+  if (!text) throw new Error("morceau vide");
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    try {
+      return { audio: await edgeChunk(text), engine: "edge-tts" };
+    } catch (error) {
+      console.warn("[tts] edge-tts essai " + attempt + " échoué :", error instanceof Error ? error.message : error);
+    }
+  }
+  const parts = splitForGoogle(text);
+  const out: Buffer[] = [];
+  for (const part of parts) out.push(stripId3(await googleChunk(part)));
+  return { audio: Buffer.concat(out), engine: "google-tts" };
+}
+
+/** Découpe un point en morceaux : premier court (~150 caractères) pour démarrer vite, suivants ~220-300. */
+export function splitRadioChunks(rawText: string, firstMax = 150, restMax = 280): string[] {
+  const text = cleanText(rawText);
+  const sentences = (text.match(/[^.!?…]+[.!?…]*\s*/g) ?? [text]).map((s) => s.trim()).filter(Boolean);
+  const pieces: string[] = [];
+  for (const sentence of sentences) {
+    let piece = sentence;
+    while (piece.length > restMax) {
+      let cut = piece.lastIndexOf(", ", restMax);
+      if (cut < restMax / 3) cut = piece.lastIndexOf(" ", restMax);
+      if (cut <= 0) cut = restMax;
+      pieces.push(piece.slice(0, cut + 1).trim());
+      piece = piece.slice(cut + 1).trim();
+    }
+    if (piece) pieces.push(piece);
+  }
+  const chunks: string[] = [];
+  let current = "";
+  for (const piece of pieces) {
+    const limit = chunks.length === 0 ? firstMax : restMax;
+    if (current && (current + " " + piece).length > limit) {
+      chunks.push(current);
+      current = piece;
+    } else {
+      current = current ? current + " " + piece : piece;
+    }
+  }
+  if (current) chunks.push(current);
+  // Premier morceau encore trop long (une seule longue phrase) : couper vers 150 caractères.
+  if (chunks.length > 0 && chunks[0].length > firstMax + 40) {
+    const head = chunks[0];
+    let cut = head.lastIndexOf(", ", firstMax);
+    if (cut < firstMax / 3) cut = head.lastIndexOf(" ", firstMax);
+    if (cut > 0) chunks.splice(0, 1, head.slice(0, cut + 1).trim(), head.slice(cut + 1).trim());
+  }
+  return chunks;
+}

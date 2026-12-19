@@ -69,7 +69,21 @@ export interface MarketState {
   h1PrevHigh?: number;
   h1PrevLow?: number;
   h1PrevClose?: number;
+  /** MACD(12,26,9) et ADX(14) sur M1, calculés en lecture seule depuis les bougies M1 de l'observateur. */
+  macd?: number;
+  macdSignal?: number;
+  macdHist?: number;
+  adx?: number;
+  plusDi?: number;
+  minusDi?: number;
+  indicatorTf?: string;
+  indicatorTime?: string;
+  /** 60 derniers points M1 : [hist, macd, signal, adx, plusDi, minusDi]. */
+  indicatorSeries?: IndicatorPoint[];
 }
+
+/** [hist, macd, signal, adx, plusDi, minusDi] */
+export type IndicatorPoint = [number, number, number, number, number, number];
 
 export interface TradeRecord {
   ticket: string;

@@ -7,6 +7,7 @@ import type { AccountBundle, AccountRecord, TelemetryResponse, TradeRecord } fro
 import { MARKETS } from "@/lib/types";
 import { formatReunion, formatReunionShort, isStale } from "@/lib/time";
 import { LiveMiniChart } from "@/components/LiveMiniChart";
+import { MacdAdxChart } from "@/components/MacdAdxChart";
 import { RobotMascot, type AvatarMode, type RobotMood } from "@/components/RobotMascot";
 import {
   buildAllAccountsBriefing,
@@ -26,7 +27,7 @@ const ALL = "tous";
 
 type PodcastPhase = "off" | "speaking" | "waiting";
 
-const APP_BUILD = "Radio v6";
+const APP_BUILD = "Radio v7 · MACD/ADX";
 
 /** Flux radio MP3 continu généré par le serveur (comme une radio en direct, continue écran éteint). */
 function radioStreamUrl(account: string, lang: SpeechLang, mode: "full" | "short"): string {
@@ -714,6 +715,7 @@ export default function HomePage() {
                       {approachingBreakout(market) && <span className="badge warn">Approche de la cassure</span>}
                     </div>
                     <p className="small">Dernière action : {market.derniereAction}</p>
+                    {(market.indicatorSeries?.length ?? 0) > 1 && <MacdAdxChart market={market} />}
                   </article>
                 );
               })}

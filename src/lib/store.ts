@@ -11,6 +11,7 @@ import type {
   AccountStatus,
   AgentEvent,
   LiveAccount,
+  IndicatorPoint,
   MarketState,
   PricePoint,
   MarketSymbol,
@@ -378,10 +379,40 @@ function normalizeMarket(raw: Record<string, unknown>, previous?: MarketState): 
   }
   const h1Start = typeof raw.h1Start === "string" ? raw.h1Start : previous?.h1Start;
   if (h1Start) market.h1Start = h1Start;
+  const indKeys = ["macd", "macdSignal", "macdHist", "adx", "plusDi", "minusDi"] as const;
+  for (const key of indKeys) {
+    const value = raw[key] !== undefined && raw[key] !== null ? Number(raw[key]) : previous?.[key];
+    if (typeof value === "number" && Number.isFinite(value)) market[key] = value;
+  }
+  const indicatorTf = typeof raw.indicatorTf === "string" ? raw.indicatorTf : previous?.indicatorTf;
+  if (indicatorTf) market.indicatorTf = indicatorTf;
+  const indicatorTime = typeof raw.indicatorTime === "string" ? raw.indicatorTime : previous?.indicatorTime;
+  if (indicatorTime) market.indicatorTime = indicatorTime;
+  const series = normalizeIndicatorSeries(raw.indicatorSeries);
+  if (series) market.indicatorSeries = series;
+  else if (previous?.indicatorSeries) market.indicatorSeries = previous.indicatorSeries;
   const history = normalizeHistory(raw.history ?? raw.historique);
   if (history) market.history = history;
   else if (previous?.history) market.history = previous.history;
   return market;
+}
+
+function normalizeIndicatorSeries(value: unknown): IndicatorPoint[] | null {
+  if (!Array.isArray(value)) return null;
+  const out: IndicatorPoint[] = [];
+  for (const item of value) {
+    let vals: unknown[] | null = null;
+    if (Array.isArray(item)) vals = item;
+    else if (item && typeof item === "object") {
+      const rec = item as Record<string, unknown>;
+      vals = [rec.hist ?? rec.macdHist, rec.macd, rec.signal ?? rec.macdSignal, rec.adx, rec.plusDi, rec.minusDi];
+    }
+    if (!vals || vals.length < 6) continue;
+    const nums = vals.slice(0, 6).map((v) => Number(v));
+    if (nums.some((v) => !Number.isFinite(v))) continue;
+    out.push(nums as IndicatorPoint);
+  }
+  return out.length > 0 ? out.slice(-60) : null;
 }
 
 function normalizeHistory(value: unknown): PricePoint[] | null {

@@ -460,7 +460,7 @@ export function buildMarketBriefing(account: AccountBundle, lang: SpeechLang): s
     sentences.push(rcf ? "Maintenant, les marchés." : "Maintenant, les marchés.");
     for (const market of markets) {
       const info = trendOf(market);
-      sentences.push(`${trendSentence(market, info, lang)} ${h1Sentence(market, info, lang)} ${outlookSentence(market, info, lang)}`.trim());
+      sentences.push(`${trendSentence(market, info, lang)} ${h1Sentence(market, info, lang)} ${macdAdxSentence(market, lang)} ${outlookSentence(market, info, lang)}`.replace(/\s+/g, " ").trim());
     }
   }
   sentences.push(rcf ? "Mi continue de guetter, mi reviens vers ou." : "Je continue de surveiller, je reviens vers toi.");
@@ -482,6 +482,8 @@ export function buildShortMarketUpdate(account: AccountBundle, lang: SpeechLang)
     sentences.push(`Côté marchés, ${bits.join(", ")}.`);
     const h1bits = known.map(({ m, info }) => h1ShortBit(m, info, lang)).filter((x): x is string => Boolean(x));
     if (h1bits.length > 0) sentences.push(`${rcf ? "Su la bougie H1" : "Sur la bougie H1"} : ${h1bits.join(", ")}.`);
+    const indbits = markets.map((m) => macdAdxShortBit(m, lang)).filter((x): x is string => Boolean(x));
+    if (indbits.length > 0) sentences.push(`MACD et ADX : ${indbits.join(", ")}.`);
   } else if (markets.length > 0) {
     sentences.push(rcf ? "Mi na pas encore assez d'historique pou la tendance des marchés." : "Je n'ai pas encore assez d'historique pour la tendance des marchés.");
   }
@@ -530,7 +532,7 @@ export function buildAllAccountsBriefing(accounts: AccountBundle[], lang: Speech
     sentences.push(rcf ? "Maintenant, les marchés." : "Maintenant, les marchés.");
     for (const market of sortedMarkets(source)) {
       const info = trendOf(market);
-      sentences.push(`${trendSentence(market, info, lang)} ${h1Sentence(market, info, lang)} ${outlookSentence(market, info, lang)}`.trim());
+      sentences.push(`${trendSentence(market, info, lang)} ${h1Sentence(market, info, lang)} ${macdAdxSentence(market, lang)} ${outlookSentence(market, info, lang)}`.replace(/\s+/g, " ").trim());
     }
   }
   sentences.push(rcf ? "Mi continue de guetter, mi reviens vers ou." : "Je continue de surveiller, je reviens vers toi.");
@@ -547,6 +549,74 @@ export function buildAllAccountsShortUpdate(accounts: AccountBundle[], lang: Spe
     sentences.push(...short.slice(1));
   }
   return sentences.join(" ");
+}
+
+// ---------------------------------------------------------------------------
+// MACD(12,26,9) + ADX(14) M1 : force de tendance (niveau 25), sens +DI/-DI,
+// couleur de l'histogramme, et alignement des conditions d'entrée (lecture seule).
+// ---------------------------------------------------------------------------
+
+type MacdAdxVerdict = "buy" | "sell" | "weak" | "mixed";
+
+function macdAdxVerdict(market: MarketState): MacdAdxVerdict | null {
+  const { adx, plusDi, minusDi, macdHist } = market;
+  if (!isNum(adx) || !isNum(plusDi) || !isNum(minusDi) || !isNum(macdHist)) return null;
+  if (adx < 25) return "weak";
+  if (plusDi > minusDi && macdHist >= 0) return "buy";
+  if (minusDi > plusDi && macdHist < 0) return "sell";
+  return "mixed";
+}
+
+function macdAdxSentence(market: MarketState, lang: SpeechLang): string {
+  const rcf = lang === "rcf";
+  const verdict = macdAdxVerdict(market);
+  if (!verdict) return "";
+  const name = spokenMarket(market.symbol);
+  const adx = market.adx as number;
+  const up = (market.plusDi as number) > (market.minusDi as number);
+  const green = (market.macdHist as number) >= 0;
+  const adxTxt = spokenNumber(adx, 1);
+  const force =
+    verdict === "weak"
+      ? rcf
+        ? "l'ADX lé à " + adxTxt + ", sous 25, la tendance lé faible"
+        : "l'ADX est à " + adxTxt + ", sous 25, la tendance est faible"
+      : rcf
+        ? "l'ADX lé à " + adxTxt + ", au-dessus de 25, la tendance lé forte"
+        : "l'ADX est à " + adxTxt + ", au-dessus de 25, la tendance est forte";
+  const dir = up
+    ? rcf
+      ? "la ligne verte plus DI lé au-dessus de la rouge, les acheteurs dominent"
+      : "la ligne verte plus DI est au-dessus de la rouge, les acheteurs dominent"
+    : rcf
+      ? "la ligne rouge moins DI lé au-dessus de la verte, les vendeurs dominent"
+      : "la ligne rouge moins DI est au-dessus de la verte, les vendeurs dominent";
+  const histo = green
+    ? rcf
+      ? "l'histogramme MACD lé vert, haussier"
+      : "l'histogramme MACD est vert, haussier"
+    : rcf
+      ? "l'histogramme MACD lé rouge, baissier"
+      : "l'histogramme MACD est rouge, baissier";
+  let concl: string;
+  if (verdict === "weak") concl = rcf ? "tendance trop faible sous 25, mié vaut patienter" : "tendance trop faible sous 25, mieux vaut patienter";
+  else if (verdict === "buy") concl = rcf ? "les conditions MACD et ADX lé alignées à l'achat" : "les conditions MACD et ADX sont alignées à l'achat";
+  else if (verdict === "sell") concl = rcf ? "les conditions MACD et ADX lé alignées à la vente" : "les conditions MACD et ADX sont alignées à la vente";
+  else concl = rcf ? "le MACD et l'ADX i dit pas la même chose, conditions pas alignées, nou attend" : "le MACD et l'ADX ne disent pas la même chose, conditions pas alignées, on attend";
+  return rcf
+    ? "Pou le MACD et l'ADX su " + name + ", " + force + ", " + dir + ", et " + histo + ". Conclusion : " + concl + "."
+    : "Côté MACD et ADX sur " + name + ", " + force + ", " + dir + ", et " + histo + ". Conclusion : " + concl + ".";
+}
+
+function macdAdxShortBit(market: MarketState, lang: SpeechLang): string | null {
+  const rcf = lang === "rcf";
+  const verdict = macdAdxVerdict(market);
+  if (!verdict) return null;
+  const name = spokenMarket(market.symbol);
+  if (verdict === "weak") return name + " ADX sous 25, tendance faible, attendre";
+  if (verdict === "buy") return name + " conditions alignées à l'achat";
+  if (verdict === "sell") return name + " conditions alignées à la vente";
+  return name + " MACD et ADX pas alignés, attendre";
 }
 
 // ---------------------------------------------------------------------------
