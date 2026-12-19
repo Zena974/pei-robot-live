@@ -1,0 +1,152 @@
+import { MsEdgeTTS, OUTPUT_FORMAT } from "msedge-tts";
+
+export type TtsEngine = "edge-tts" | "google-tts";
+
+export interface TtsResult {
+  audio: Buffer;
+  engine: TtsEngine;
+}
+
+const EDGE_VOICE = "fr-FR-HenriNeural";
+const EDGE_TIMEOUT_MS = 40000;
+const GOOGLE_CHUNK = 180;
+const MAX_TEXT = 3000;
+
+function cleanText(text: string): string {
+  return text.replace(/\s+/g, " ").trim().slice(0, MAX_TEXT);
+}
+
+function escapeXml(text: string): string {
+  return text
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&apos;");
+}
+
+function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`${label} : délai dépassé`)), ms);
+    promise.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (error) => {
+        clearTimeout(timer);
+        reject(error);
+      },
+    );
+  });
+}
+
+async function edgeOnce(text: string): Promise<Buffer> {
+  const tts = new MsEdgeTTS();
+  try {
+    await withTimeout(tts.setMetadata(EDGE_VOICE, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3), EDGE_TIMEOUT_MS, "edge-tts");
+    const { audioStream } = tts.toStream(escapeXml(text));
+    const audio = await withTimeout(
+      new Promise<Buffer>((resolve, reject) => {
+        const chunks: Buffer[] = [];
+        audioStream.on("data", (chunk: Buffer) => chunks.push(Buffer.from(chunk)));
+        audioStream.on("end", () => resolve(Buffer.concat(chunks)));
+        audioStream.on("error", (error: Error) => reject(error));
+      }),
+      EDGE_TIMEOUT_MS,
+      "edge-tts",
+    );
+    if (audio.length < 500) throw new Error("edge-tts : audio vide");
+    return audio;
+  } finally {
+    try {
+      tts.close();
+    } catch {
+      /* connexion déjà fermée */
+    }
+  }
+}
+
+/** Voix neuronale Microsoft Edge (fr-FR-HenriNeural), sans clé API.
+ *  Les longs points sont découpés en morceaux synthétisés en parallèle (plus rapide), puis concaténés. */
+async function edgeTts(text: string): Promise<Buffer> {
+  const chunks = splitForGoogle(text, 450);
+  if (chunks.length <= 1) return edgeOnce(text);
+  const parts: Buffer[] = [];
+  for (let i = 0; i < chunks.length; i += 4) {
+    const batch = await Promise.all(chunks.slice(i, i + 4).map((chunk) => edgeOnce(chunk)));
+    parts.push(...batch);
+  }
+  return Buffer.concat(parts.map(stripId3));
+}
+
+/** Découpe le texte en morceaux de 180 caractères maximum, de préférence en fin de phrase. */
+export function splitForGoogle(text: string, max = GOOGLE_CHUNK): string[] {
+  const sentences = text.match(/[^.!?…]+[.!?…]*\s*/g) ?? [text];
+  const chunks: string[] = [];
+  let current = "";
+  const push = () => {
+    if (current.trim()) chunks.push(current.trim());
+    current = "";
+  };
+  for (const sentence of sentences) {
+    let piece = sentence.trim();
+    while (piece.length > max) {
+      // Phrase trop longue : couper sur une virgule ou un espace.
+      let cut = piece.lastIndexOf(", ", max);
+      if (cut < max / 3) cut = piece.lastIndexOf(" ", max);
+      if (cut <= 0) cut = max;
+      push();
+      chunks.push(piece.slice(0, cut + 1).trim());
+      piece = piece.slice(cut + 1).trim();
+    }
+    if (!piece) continue;
+    if ((current + " " + piece).trim().length > max) push();
+    current = (current + " " + piece).trim();
+  }
+  push();
+  return chunks;
+}
+
+async function googleChunk(chunk: string): Promise<Buffer> {
+  const url = `https://translate.google.com/translate_tts?ie=UTF-8&tl=fr&client=tw-ob&q=${encodeURIComponent(chunk)}`;
+  const response = await fetch(url, {
+    headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120 Safari/537.36" },
+    signal: AbortSignal.timeout(15000),
+  });
+  if (!response.ok) throw new Error(`google-tts : HTTP ${response.status}`);
+  const buffer = Buffer.from(await response.arrayBuffer());
+  if (buffer.length < 200) throw new Error("google-tts : audio vide");
+  return buffer;
+}
+
+async function googleTts(text: string): Promise<Buffer> {
+  const chunks = splitForGoogle(text);
+  const parts: Buffer[] = [];
+  // Deux requêtes en parallèle au maximum, dans l'ordre.
+  for (let i = 0; i < chunks.length; i += 2) {
+    const batch = await Promise.all(chunks.slice(i, i + 2).map((c) => googleChunk(c)));
+    parts.push(...batch);
+  }
+  return Buffer.concat(parts.map(stripId3));
+}
+
+/** Retire un éventuel tag ID3v2 en tête pour concaténer proprement les MP3. */
+function stripId3(buffer: Buffer): Buffer {
+  if (buffer.length > 10 && buffer.toString("latin1", 0, 3) === "ID3") {
+    const size = ((buffer[6] & 0x7f) << 21) | ((buffer[7] & 0x7f) << 14) | ((buffer[8] & 0x7f) << 7) | (buffer[9] & 0x7f);
+    return buffer.subarray(10 + size);
+  }
+  return buffer;
+}
+
+/** Synthèse MP3 en français : Edge neural d'abord, Google Translate TTS en secours. */
+export async function synthesizeFrenchMp3(rawText: string): Promise<TtsResult> {
+  const text = cleanText(rawText) || "Je n'ai pas encore de commentaire.";
+  try {
+    return { audio: await edgeTts(text), engine: "edge-tts" };
+  } catch (error) {
+    console.warn("[tts] edge-tts indisponible, bascule Google :", error instanceof Error ? error.message : error);
+  }
+  return { audio: await googleTts(text), engine: "google-tts" };
+}

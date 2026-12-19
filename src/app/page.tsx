@@ -24,6 +24,15 @@ import {
 
 const ALL = "tous";
 
+type PodcastPhase = "off" | "speaking" | "waiting";
+
+const SILENCE_SRC = "/silence-45s.mp3";
+
+function briefingAudioUrl(account: string, lang: SpeechLang, mode: "full" | "short"): string {
+  const params = new URLSearchParams({ account, lang: lang === "rcf" ? "rcf" : "fr", mode, t: String(Date.now()) });
+  return `/api/audio-briefing?${params.toString()}`;
+}
+
 function frVoice(): SpeechSynthesisVoice | null {
   if (typeof window === "undefined" || !window.speechSynthesis) return null;
   const voices = window.speechSynthesis.getVoices();
@@ -105,6 +114,11 @@ export default function HomePage() {
   const langRef = useRef<SpeechLang>("rcf");
   const dataRef = useRef<TelemetryResponse | null>(null);
   const selectedRef = useRef<string>("6736239");
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const podcastRef = useRef(false);
+  const trackRef = useRef<"briefing" | "silence">("briefing");
+  const wakeLockRef = useRef<WakeLockSentinel | null>(null);
+  const [podcastPhase, setPodcastPhase] = useState<PodcastPhase>("off");
 
   useEffect(() => {
     voiceOnRef.current = voiceOn;
@@ -156,10 +170,12 @@ export default function HomePage() {
         const ids = pending.map((line) => line.id);
         ids.forEach((id) => spoken.current.add(id));
         localStorage.setItem("pei-voix-dits", JSON.stringify([...spoken.current].slice(-200)));
-        if (voiceOnRef.current) {
+        if (voiceOnRef.current && !podcastRef.current) {
           const line = spokenText(pending[pending.length - 1], langRef.current);
           setSpokenOverride(line);
           speakFrench(line, () => setSpeaking(true), () => setSpeaking(false));
+        } else if (voiceOnRef.current) {
+          setSpokenOverride(spokenText(pending[pending.length - 1], langRef.current));
         }
         fetch("/api/telemetry", {
           method: "PATCH",
@@ -220,25 +236,183 @@ export default function HomePage() {
     speakFrench(text, () => setSpeaking(true), () => setSpeaking(false));
   }
 
+  // ---------------------------------------------------------------------------
+  // Mode podcast (écran éteint) : l'audio MP3 généré par le serveur continue de
+  // jouer quand le téléphone est verrouillé, contrairement à speechSynthesis.
+  // ---------------------------------------------------------------------------
+
+  async function requestWakeLock() {
+    try {
+      if ("wakeLock" in navigator && document.visibilityState === "visible" && !wakeLockRef.current) {
+        const lock = await navigator.wakeLock.request("screen");
+        lock.addEventListener("release", () => {
+          if (wakeLockRef.current === lock) wakeLockRef.current = null;
+        });
+        wakeLockRef.current = lock;
+      }
+    } catch {
+      /* wake lock non disponible */
+    }
+  }
+
+  function releaseWakeLock() {
+    const lock = wakeLockRef.current;
+    wakeLockRef.current = null;
+    lock?.release().catch(() => undefined);
+  }
+
+  function setMediaState(state: MediaSessionPlaybackState) {
+    try {
+      if ("mediaSession" in navigator) navigator.mediaSession.playbackState = state;
+    } catch {
+      /* mediaSession partiel */
+    }
+  }
+
+  function setupMediaSession() {
+    if (!("mediaSession" in navigator)) return;
+    try {
+      navigator.mediaSession.metadata = new MediaMetadata({
+        title: "PEI Robot Live — Trader 974",
+        artist: "Point marché en direct",
+        album: "PEI Cassure M5",
+        artwork: [
+          { src: "/avatar-trader-974.jpg", sizes: "512x512", type: "image/jpeg" },
+          { src: "/icons/icon-512.png", sizes: "512x512", type: "image/png" },
+        ],
+      });
+      navigator.mediaSession.setActionHandler("play", () => resumePodcast());
+      navigator.mediaSession.setActionHandler("pause", () => pausePodcast());
+      navigator.mediaSession.setActionHandler("nexttrack", () => playBriefingTrack("full"));
+      try {
+        navigator.mediaSession.setActionHandler("previoustrack", () => playBriefingTrack("full"));
+      } catch {
+        /* action non supportée */
+      }
+    } catch {
+      /* mediaSession partiel */
+    }
+  }
+
+  /** Lance une piste. Doit partir d'un geste utilisateur la première fois (déblocage audio mobile). */
+  function startTrack(src: string, kind: "briefing" | "silence", fallbackText?: string) {
+    const audio = audioRef.current;
+    if (!audio) return;
+    trackRef.current = kind;
+    audio.src = src;
+    const promise = audio.play();
+    if (promise) {
+      promise.catch((err: unknown) => {
+        if (!podcastRef.current) return;
+        const name = err && typeof err === "object" && "name" in err ? String((err as { name: string }).name) : "";
+        if (name === "AbortError") return; // piste remplacée par une autre
+        if (kind === "briefing") fallbackToSpeech(fallbackText);
+      });
+    }
+  }
+
+  function playBriefingTrack(mode: "full" | "short") {
+    if (!podcastRef.current) return;
+    setPodcastPhase("speaking");
+    startTrack(briefingAudioUrl(selectedRef.current, langRef.current, mode), "briefing", briefingText(mode === "short"));
+  }
+
+  /** Si la lecture MP3 échoue, on revient à la voix du navigateur (écran allumé seulement). */
+  function fallbackToSpeech(text?: string) {
+    podcastRef.current = false;
+    setPodcastPhase("off");
+    const line = text ?? briefingText(false);
+    setSpokenOverride(line);
+    speakFrench(line, () => setSpeaking(true), () => setSpeaking(false));
+  }
+
+  function onAudioEnded() {
+    if (!podcastRef.current) return;
+    if (trackRef.current === "briefing") {
+      setSpeaking(false);
+      setPodcastPhase("waiting");
+      startTrack(SILENCE_SRC, "silence");
+    } else {
+      playBriefingTrack("short");
+    }
+  }
+
+  function onAudioError() {
+    if (!podcastRef.current) return;
+    if (trackRef.current === "briefing") {
+      fallbackToSpeech();
+    } else {
+      // Le silence n'a pas pu être lu : on enchaîne quand même sur le point court.
+      playBriefingTrack("short");
+    }
+  }
+
+  function pausePodcast() {
+    audioRef.current?.pause();
+    setSpeaking(false);
+    setMediaState("paused");
+  }
+
+  function resumePodcast() {
+    const audio = audioRef.current;
+    if (!audio || !podcastRef.current) return;
+    audio.play().catch(() => undefined);
+  }
+
+  /** Active le mode podcast et lance tout de suite le point complet (appelé depuis un clic). */
+  function startPodcast(mode: "full" | "short") {
+    podcastRef.current = true;
+    window.speechSynthesis?.cancel();
+    speakToken++;
+    setupMediaSession();
+    setMediaState("playing");
+    requestWakeLock();
+    if (!voiceOnRef.current) enableVoice(true);
+    playBriefingTrack(mode);
+  }
+
+  function stopPodcast() {
+    podcastRef.current = false;
+    const audio = audioRef.current;
+    if (audio) {
+      audio.pause();
+      audio.removeAttribute("src");
+      audio.load();
+    }
+    setPodcastPhase("off");
+    setMediaState("none");
+    releaseWakeLock();
+  }
+
   function voicePoint() {
     setVoiceReady(true);
-    if (!voiceOn) enableVoice(true);
-    speakBriefing(false);
+    // Coupe le silence ou la piste en cours et lit immédiatement un point complet.
+    startPodcast("full");
   }
 
   function toggleVoice() {
     if (voiceOn) {
+      stopPodcast();
       enableVoice(false);
       return;
     }
     setVoiceReady(true);
-    enableVoice(true);
-    speakBriefing(false);
+    startPodcast("full");
   }
+
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState === "visible" && podcastRef.current) requestWakeLock();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     const timer = window.setInterval(() => {
       if (!voiceOnRef.current) return;
+      if (podcastRef.current) return; // le mode podcast enchaîne lui-même les points
       if (document.visibilityState !== "visible") return;
       if (window.speechSynthesis && (window.speechSynthesis.speaking || window.speechSynthesis.pending)) return;
       const text = briefingText(true);
@@ -251,6 +425,7 @@ export default function HomePage() {
 
   function enableVoice(on: boolean) {
     setVoiceOn(on);
+    voiceOnRef.current = on;
     localStorage.setItem("pei-voix", on ? "1" : "0");
     if (!on) {
       window.speechSynthesis?.cancel();
@@ -275,6 +450,7 @@ export default function HomePage() {
 
   function testVoice() {
     setVoiceReady(true);
+    if (podcastRef.current) stopPodcast();
     const line = testVoiceLine(lang);
     setSpokenOverride(line);
     speakFrench(line, () => setSpeaking(true), () => setSpeaking(false));
@@ -331,6 +507,27 @@ export default function HomePage() {
 
   return (
     <main className="app">
+      <audio
+        ref={audioRef}
+        playsInline
+        preload="none"
+        onEnded={onAudioEnded}
+        onError={onAudioError}
+        onPlay={() => {
+          if (!podcastRef.current) return;
+          setMediaState("playing");
+          if (trackRef.current === "briefing") {
+            setSpeaking(true);
+            setPodcastPhase("speaking");
+          } else {
+            setPodcastPhase("waiting");
+          }
+        }}
+        onPause={() => {
+          if (podcastRef.current && trackRef.current === "briefing") setSpeaking(false);
+        }}
+        style={{ display: "none" }}
+      />
       <header className="topbar">
         <div className="brandrow">
           <div>
@@ -412,6 +609,15 @@ export default function HomePage() {
           <div>
             <div className="kicker">Voix de l&apos;Agent</div>
             <p className="voice-text">{bubbleLine}</p>
+            {podcastPhase !== "off" && (
+              <p className="badges" aria-live="polite">
+                <span className="badge ok">
+                  {podcastPhase === "speaking" ? "🔊 " : "⏳ "}
+                  Mode podcast actif · fonctionne écran éteint
+                  {podcastPhase === "waiting" ? " · prochain point dans moins d'une minute" : ""}
+                </span>
+              </p>
+            )}
             <p className="muted small">{lastVoice ? formatReunion(lastVoice.at) : "En attente du premier commentaire."}</p>
           </div>
           <div className="actions">
@@ -432,7 +638,11 @@ export default function HomePage() {
         </div>
         <p className="muted small">
           {voiceOn
-            ? lang === "rcf"
+            ? podcastPhase !== "off"
+              ? lang === "rcf"
+                ? "Mode podcast : le robot i cause même si le téléphone lé verrouillé. Après chaque point, i attend environ 45 secondes puis i refait un point court su le bilan, les marchés et la bougie H1. Su l'écran verrouillé, le bouton « suivant » relance un point complet."
+                : "Mode podcast : je parle même si le téléphone est verrouillé. Après chaque point, j'attends environ 45 secondes puis je refais un point court sur le bilan, les marchés et la bougie H1. Sur l'écran verrouillé, le bouton « suivant » relance un point complet."
+              : lang === "rcf"
               ? "La voix est active : le robot cause en créole 974, lu avec la voix française du téléphone. Toutes les minutes, i fait le point su le bilan et les marchés."
               : "La voix est active : les nouveaux commentaires sont lus en français, et toutes les minutes je fais le point sur le bilan et les marchés."
             : "La voix est coupée. Touchez « Tester la voix » pour autoriser le son sur le téléphone."}

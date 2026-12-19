@@ -4,7 +4,7 @@ const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
   productionBrowserSourceMaps: false,
-  serverExternalPackages: ["pg"],
+  serverExternalPackages: ["pg", "msedge-tts"],
 };
 
 export default nextConfig;
