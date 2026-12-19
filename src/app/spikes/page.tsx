@@ -33,6 +33,19 @@ type AccountSnap = {
   openPositions?: number | string | null;
 };
 
+type SpikeBlock = { markets?: SpikeMarket[]; lu_a?: string } | null;
+
+type AccountEntry = {
+  accountId?: string;
+  updatedAt?: string | null;
+  account?: AccountSnap | null;
+  spike_counters?: SpikeBlock;
+};
+
+const ACCOUNTS = ["6736239", "6002856"] as const;
+type AccountId = (typeof ACCOUNTS)[number];
+const FALLBACK_LOT: Record<AccountId, number> = { "6736239": 0.03, "6002856": 5 };
+
 const ORDER = ["BOOM_100", "BOOM_200", "CRASH_100", "CRASH_200"] as const;
 const REF: Record<string, { direction: "VENTE" | "ACHAT"; target: number }> = {
   BOOM_100: { direction: "VENTE", target: 103 },
@@ -92,9 +105,14 @@ function fallbackEpoch(m: SpikeMarket | undefined): number | null {
   return Number.isFinite(ms) ? ms : null;
 }
 
-function fmtLot(v: unknown): string {
+function fmtLot(v: unknown, fallback = 0.03): string {
   const n = num(v);
-  return (n ?? 0.03).toFixed(2).replace(".", ",");
+  return (n ?? fallback).toFixed(2).replace(".", ",");
+}
+
+function lotLabel(v: number): string {
+  const txt = v.toFixed(2).replace(".", ",");
+  return txt + (v >= 2 ? " lots" : " lot");
 }
 
 export default function SpikesPage() {
@@ -103,7 +121,34 @@ export default function SpikesPage() {
   const [readAt, setReadAt] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [account, setAccount] = useState<AccountSnap | null>(null);
+  const [accounts, setAccounts] = useState<Record<string, AccountEntry> | null>(null);
+  const [selected, setSelected] = useState<AccountId>("6736239");
   const [, setTick] = useState(0);
+
+  // CDC-167 : compte affiche (?compte=6002856 ou memorise), defaut 6736239
+  useEffect(() => {
+    try {
+      const q = new URLSearchParams(window.location.search).get("compte");
+      const saved = window.localStorage.getItem("pei-spikes-compte");
+      const pick = (ACCOUNTS as readonly string[]).includes(q ?? "") ? q : (ACCOUNTS as readonly string[]).includes(saved ?? "") ? saved : null;
+      if (pick) setSelected(pick as AccountId);
+    } catch {
+      /* ignore */
+    }
+  }, []);
+
+  const choose = useCallback((id: AccountId) => {
+    setSelected(id);
+    try {
+      window.localStorage.setItem("pei-spikes-compte", id);
+      const url = new URL(window.location.href);
+      if (id === "6736239") url.searchParams.delete("compte");
+      else url.searchParams.set("compte", id);
+      window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+    } catch {
+      /* ignore */
+    }
+  }, []);
 
   const load = useCallback(async () => {
     try {
@@ -113,11 +158,13 @@ export default function SpikesPage() {
         updatedAt: string | null;
         spike_counters: { markets?: SpikeMarket[]; lu_a?: string } | null;
         account?: AccountSnap | null;
+        accounts?: Record<string, AccountEntry> | null;
       };
       setMarkets(data.spike_counters?.markets ?? []);
       setReadAt(data.spike_counters?.lu_a ?? null);
       setUpdatedAt(data.updatedAt);
       setAccount(data.account ?? null);
+      setAccounts(data.accounts ?? null);
       setError(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Erreur de lecture");
@@ -135,8 +182,26 @@ export default function SpikesPage() {
     };
   }, [load]);
 
-  const bySymbol = new Map(markets.map((m) => [m.symbol, m]));
+  const isOther = selected !== "6736239";
+  const entry = isOther ? accounts?.[selected] : undefined;
+  const shownMarkets = isOther ? (entry?.spike_counters?.markets ?? []) : markets;
+  const shownAccount = isOther ? (entry?.account ?? null) : account;
+  const shownUpdatedAt = isOther ? (entry?.updatedAt ?? null) : updatedAt;
+  const shownReadAt = isOther ? (entry?.spike_counters?.lu_a ?? null) : readAt;
+  const bySymbol = new Map(shownMarkets.map((m) => [m.symbol, m]));
   const anyLive = ORDER.some((s) => bySymbol.get(s)?.disponible);
+  const lotOf = (id: AccountId): number | null => {
+    const list = id === "6736239" ? markets : (accounts?.[id]?.spike_counters?.markets ?? []);
+    for (const m of list) {
+      const n = num(m.lot);
+      if (m.disponible !== false && n !== null) return n;
+    }
+    return null;
+  };
+  const firstLive = ORDER.map((s) => bySymbol.get(s)).find((m) => m?.disponible);
+  const headLot = lotOf(selected) ?? FALLBACK_LOT[selected];
+  const headTp = num(firstLive?.tp_pts);
+  const headSl = num(firstLive?.sl_pts);
 
   return (
     <main className="app spikes-app">
@@ -146,7 +211,7 @@ export default function SpikesPage() {
             <div className="kicker">PEI Compteur Spikes</div>
             <h1>PEI Compteur Spikes Live</h1>
             <p className="muted small">
-              Compte 6736239 · Headway-Demo · heure de La Réunion (UTC+4) · {dateReu()} {clock()}
+              Compte {selected} · Headway-Demo · heure de La Réunion (UTC+4) · {dateReu()} {clock()}
             </p>
           </div>
           <div className="countdown" aria-live="off">
@@ -158,27 +223,45 @@ export default function SpikesPage() {
           <a className="chip" href="/">Robot MACD</a>
           <a className="chip active" href="/spikes">Compteur Spikes</a>
         </nav>
+        <div className="spike-acct-switch" role="tablist" aria-label="Compte affiché">
+          {ACCOUNTS.map((id) => {
+            const lot = lotOf(id);
+            return (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                aria-selected={selected === id}
+                className={"spike-acct-tab" + (selected === id ? " active" : "")}
+                onClick={() => choose(id)}
+              >
+                {id}
+                {lot !== null ? " · " + lotLabel(lot) : ""}
+              </button>
+            );
+          })}
+        </div>
         <div className="badges">
-          <span className="badge">lot 0,03 · TP 200 · SL 0</span>
+          <span className="badge">lot {fmtLot(headLot, FALLBACK_LOT[selected])} · TP {headTp ?? (isOther ? 63 : 200)} · SL {headSl ?? 0}</span>
           <span className={anyLive ? "badge ok" : "badge warn"}>
             {anyLive ? "Compteurs reçus du robot" : "En attente des fichiers du robot compteur"}
           </span>
-          {updatedAt && <span className="badge">Dernier relevé {new Date(updatedAt).toLocaleTimeString("fr-FR", { timeZone: "Indian/Reunion" })}</span>}
-          {readAt && <span className="badge">Lu par le pont à {readAt.slice(11, 19)}</span>}
+          {shownUpdatedAt && <span className="badge">Dernier relevé {new Date(shownUpdatedAt).toLocaleTimeString("fr-FR", { timeZone: "Indian/Reunion" })}</span>}
+          {shownReadAt && <span className="badge">Lu par le pont à {shownReadAt.slice(11, 19)}</span>}
         </div>
         {(() => {
-          const bal = num(account?.balance);
-          const flo = num(account?.floating);
+          const bal = num(shownAccount?.balance);
+          const flo = num(shownAccount?.floating);
           if (bal === null) return null;
-          const cur = account?.currency === "USD" || !account?.currency ? "$" : String(account.currency);
+          const cur = shownAccount?.currency === "USD" || !shownAccount?.currency ? "$" : String(shownAccount.currency);
           const fmt = (v: number) => v.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
           const sgn = (v: number) => (v > 0 ? "+" : v < 0 ? "−" : "") + fmt(Math.abs(v));
           return (
             <div
               className="spike-solde"
-              title="Solde et flottant du compte 6736239 entier (tous les robots du compte, pas seulement le robot spike)"
+              title={"Solde et flottant du compte " + selected + " entier (tous les robots du compte, pas seulement le robot spike)"}
             >
-              <span className="muted">Compte 6736239</span>
+              <span className="muted">Compte {selected}</span>
               <strong>Solde {fmt(bal)} {cur}</strong>
               {flo !== null && (
                 <span className={"spike-flo " + (flo > 0 ? "pos" : flo < 0 ? "neg" : "zero")}>
@@ -236,7 +319,7 @@ export default function SpikesPage() {
               </p>
               <div className="badges">
                 <span className={"badge " + (dir === "VENTE" ? "sell" : "buy")}>{dir} auto à {target}</span>
-                <span className="badge">lot {fmtLot(m?.lot)} · TP {num(m?.tp_pts) ?? 200} · SL {num(m?.sl_pts) ?? 0}</span>
+                <span className="badge">lot {fmtLot(m?.lot, FALLBACK_LOT[selected])} · TP {num(m?.tp_pts) ?? 200} · SL {num(m?.sl_pts) ?? 0}</span>
               </div>
               <dl className="spike-meta">
                 <div>

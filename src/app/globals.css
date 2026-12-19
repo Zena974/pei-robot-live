@@ -559,3 +559,9 @@ a.chip { text-decoration: none; display: inline-flex; align-items: center; }
 .spike-solde .spike-flo.pos { color: var(--green); }
 .spike-solde .spike-flo.neg { color: #ffb2a3; }
 .spike-solde .spike-flo.zero { color: var(--muted); }
+
+/* CDC-167 : selecteur de compte sur /spikes (6736239 / 6002856) */
+.spike-acct-switch { display: inline-flex; width: fit-content; max-width: 100%; justify-self: end; align-self: end; gap: 2px; margin: 8px 0 2px; padding: 3px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel-2); }
+.spike-acct-tab { appearance: none; border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 12px; line-height: 1.4; padding: 5px 10px; border-radius: 999px; cursor: pointer; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.spike-acct-tab.active { background: var(--panel); color: inherit; font-weight: 600; box-shadow: 0 0 0 1px var(--line); }
+@media (max-width: 420px) { .spike-acct-tab { font-size: 11px; padding: 5px 8px; } }
