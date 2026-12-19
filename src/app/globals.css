@@ -544,3 +544,7 @@ a.chip { text-decoration: none; display: inline-flex; align-items: center; }
 .spike-meta div { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; }
 .spike-meta dt { color: var(--muted); }
 .spike-meta dd { margin: 0; text-align: right; }
+/* CDC-157 : petit chrono discret depuis le dernier spike */
+.spike-last { display: inline-flex; align-items: center; justify-content: flex-end; gap: 6px; flex-wrap: wrap; }
+.spike-chrono { display: inline-block; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11px; line-height: 1.4; padding: 0 6px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.spike-chrono.over14 { color: var(--green); border-color: color-mix(in srgb, var(--green) 45%, transparent); background: color-mix(in srgb, var(--green) 10%, transparent); }

@@ -12,6 +12,7 @@ type SpikeMarket = {
   target_spikes?: number | string;
   last_spike_time_reu?: string;
   last_spike_pts?: number | string;
+  last_spike_epoch_ms?: number | string | null;
   trade_taken_today?: number | string | boolean;
   last_trade_ticket?: string | number;
   lot?: number | string;
@@ -60,6 +61,26 @@ function clock(): string {
 function dateReu(): string {
   const r = reunionNow();
   return [String(r.getUTCDate()).padStart(2, "0"), String(r.getUTCMonth() + 1).padStart(2, "0"), r.getUTCFullYear()].join("/");
+}
+
+function fmtElapsed(ms: number): string {
+  const total = Math.max(0, Math.floor(ms / 1000));
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const sec = total % 60;
+  const mm = String(m).padStart(2, "0");
+  const ss = String(sec).padStart(2, "0");
+  return h > 0 ? String(h).padStart(2, "0") + ":" + mm + ":" + ss : mm + ":" + ss;
+}
+
+// Repli si le pont n'envoie pas encore last_spike_epoch_ms : ouverture de la bougie M1 (heure Reunion UTC+4)
+function fallbackEpoch(m: SpikeMarket | undefined): number | null {
+  const t = String(m?.last_spike_time_reu ?? "");
+  const d = String(m?.date_reunion ?? "");
+  if (!/^\d{1,2}:\d{2}/.test(t) || !/^\d{4}-\d{2}-\d{2}$/.test(d)) return null;
+  const [hh, mi] = t.split(":").map(Number);
+  const ms = Date.parse(d + "T" + String(hh).padStart(2, "0") + ":" + String(mi).padStart(2, "0") + ":00+04:00");
+  return Number.isFinite(ms) ? ms : null;
 }
 
 function fmtLot(v: unknown): string {
@@ -177,7 +198,20 @@ export default function SpikesPage() {
               <dl className="spike-meta">
                 <div>
                   <dt>Dernier spike</dt>
-                  <dd>
+                  <dd className="spike-last">
+                    {(() => {
+                      const ep = live ? (num(m?.last_spike_epoch_ms) ?? fallbackEpoch(m)) : null;
+                      if (ep === null) return null;
+                      const el = Math.max(0, Date.now() - ep);
+                      return (
+                        <span
+                          className={"spike-chrono" + (el >= 14 * 60 * 1000 ? " over14" : "")}
+                          title="Temps depuis le dernier spike (repère 14:00)"
+                        >
+                          ⏱ {fmtElapsed(el)}
+                        </span>
+                      );
+                    })()}
                     {live && m?.last_spike_time_reu && m.last_spike_time_reu !== "0" ? m.last_spike_time_reu : "—"}
                     {live && num(m?.last_spike_pts) !== null ? " · " + num(m?.last_spike_pts) + " pts" : ""}
                   </dd>
