@@ -30,16 +30,7 @@ export function VerifierRobot({
   useEffect(() => {
     const v = videoRef.current;
     if (!v) return;
-    if (speaking) {
-      v.play().catch(() => undefined);
-    } else {
-      v.pause();
-      try {
-        v.currentTime = 0;
-      } catch {
-        /* vidéo pas encore prête */
-      }
-    }
+    if (speaking) v.play().catch(() => undefined);
   }, [speaking]);
 
   return (
@@ -49,14 +40,22 @@ export function VerifierRobot({
           <div className="avatar-ring verifier-ring">
             <video
               ref={videoRef}
+              data-speaker-video="2"
               className="avatar-video object-cover"
               src="/robot-verificateur.mp4?v=1"
               poster="/robot-verificateur.jpg?v=1"
+              autoPlay
               loop
               muted
               playsInline
               preload="auto"
               aria-label="2e Robot · Vérificateur Alignement animé"
+            />
+            <img
+              className="avatar-still verifier-still"
+              src="/robot-verificateur.jpg?v=1"
+              alt=""
+              aria-hidden="true"
             />
             <span className="avatar-live-dot" title="En direct" />
           </div>

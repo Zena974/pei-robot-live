@@ -22,16 +22,7 @@ export function RobotMascot({
   useEffect(() => {
     const v = videoRef.current;
     if (!v) return;
-    if (speaking) {
-      v.play().catch(() => undefined);
-    } else {
-      v.pause();
-      try {
-        v.currentTime = 0;
-      } catch {
-        /* vidéo pas encore prête */
-      }
-    }
+    if (speaking) v.play().catch(() => undefined);
   }, [speaking, avatar]);
 
   return (
@@ -41,14 +32,22 @@ export function RobotMascot({
           <div className="avatar-ring">
             <video
               ref={videoRef}
+              data-speaker-video="1"
               className="avatar-video object-cover"
               src="/avatar-trader-974.mp4?v=2"
               poster="/avatar-trader-974.jpg?v=2"
+              autoPlay
               loop
               muted
               playsInline
               preload="auto"
               aria-label="Avatar trader 974 animé"
+            />
+            <img
+              className="avatar-still"
+              src="/avatar-trader-974.jpg?v=2"
+              alt=""
+              aria-hidden="true"
             />
             <span className="avatar-live-dot" title="En direct" />
           </div>

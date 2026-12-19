@@ -413,6 +413,41 @@ th { color: var(--muted); font-weight: 600; }
 .verifier-ring { border-color: #4b5fa8; }
 .verifier-ring img,
 .verifier-ring video { object-position: center 18%; }
+.avatar-still {
+  position: absolute;
+  inset: 5px;
+  width: calc(100% - 10px) !important;
+  height: calc(100% - 10px) !important;
+  object-fit: cover;
+  object-position: center 22%;
+  border-radius: 50%;
+  opacity: 1;
+  transition: opacity 0.16s ease;
+  pointer-events: none;
+}
+.verifier-still {
+  object-position: center 18% !important;
+}
+.avatar-figure.is-speaking .avatar-still {
+  opacity: 0;
+}
+.speaker-banner {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 700;
+  background: rgba(46, 230, 166, 0.14);
+  border: 1px solid #2ee6a6;
+  color: #dcfff2;
+}
+.speaker-banner.is-r2 {
+  background: rgba(124, 150, 255, 0.2);
+  border-color: #8fa6ff;
+  color: #e4ebff;
+}
 .verifier.is-speaking {
   border-color: #7c96ff;
   box-shadow: 0 0 26px rgba(108, 134, 255, 0.35), inset 0 0 18px rgba(92, 240, 255, 0.08);

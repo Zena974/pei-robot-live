@@ -30,7 +30,16 @@ const ALL = "tous";
 
 type PodcastPhase = "off" | "speaking" | "waiting";
 
-const APP_BUILD = "Radio v10 · Dialogue Duo";
+const APP_BUILD = "Radio v11 · Duo Synchro";
+
+/** Débloque les vidéos de bouche des 2 robots dans le geste tactile mobile (iOS Safari / Android Chrome). */
+function primeSpeakerVideos() {
+  if (typeof document === "undefined") return;
+  document.querySelectorAll<HTMLVideoElement>("video[data-speaker-video]").forEach((v) => {
+    v.muted = true;
+    v.play().catch(() => undefined);
+  });
+}
 
 /** Flux radio MP3 continu généré par le serveur (comme une radio en direct, continue écran éteint). */
 function radioStreamUrl(account: string, lang: SpeechLang, mode: "full" | "short"): string {
@@ -139,6 +148,8 @@ export default function HomePage() {
   const [speaking, setSpeaking] = useState(false);
   const [activeSpeaker, setActiveSpeaker] = useState<1 | 2 | null>(null);
   const [dialoguePlaying, setDialoguePlaying] = useState(false);
+  const [audioError, setAudioError] = useState<string | null>(null);
+  const [radioPlayTick, setRadioPlayTick] = useState(0);
   const dialogueAudioRef = useRef<HTMLAudioElement | null>(null);
   const dialogueTokenRef = useRef(0);
   const [lang, setLang] = useState<SpeechLang>("rcf");
@@ -398,6 +409,8 @@ export default function HomePage() {
 
   /** Active la radio et lance le flux (appelé directement depuis un clic pour débloquer l'audio mobile). */
   function startPodcast(mode: "full" | "short") {
+    primeSpeakerVideos();
+    setAudioError(null);
     stopDialogue();
     podcastRef.current = true;
     radioErrorsRef.current = 0;
@@ -430,6 +443,9 @@ export default function HomePage() {
       stopDialogue();
       return;
     }
+    // IMPORTANT mobile (iOS Safari / Android Chrome) : débloquer vidéos + audio SYNCHRONEMENT dans le clic !
+    primeSpeakerVideos();
+    setAudioError(null);
     if (podcastRef.current) stopPodcast();
     window.speechSynthesis?.cancel();
     speakToken++;
@@ -447,41 +463,61 @@ export default function HomePage() {
     const runs = splitBySpeaker(script);
     if (runs.length === 0) return;
 
-    setDialoguePlaying(true);
-    setSpeaking(true);
-    setSpokenOverride(stripSpeakerMarks(script));
+    const audio = dialogueAudioRef.current;
+    if (!audio) return;
 
     const langParam = langRef.current === "rcf" ? "rcf" : "fr";
-    // Précharge toutes les répliques en parallèle pour que le petit chien enchaîne sans aucun délai !
-    const fetches = runs.map((run) => {
+    const now = Date.now();
+    const urls = runs.map((run, idx) => {
       const marked = (run.speaker === 2 ? R2_MARK : R1_MARK) + " " + run.text;
-      const url = `/api/audio-briefing?lang=${langParam}&text=${encodeURIComponent(marked)}&t=${Date.now()}`;
-      return fetch(url)
-        .then((r) => (r.ok ? r.blob() : Promise.reject(new Error(`HTTP ${r.status}`))))
-        .then((blob) => URL.createObjectURL(blob));
+      return `/api/audio-briefing?lang=${langParam}&text=${encodeURIComponent(marked)}&t=${now + idx}`;
     });
+
+    setDialoguePlaying(true);
+    setSpeaking(true);
+    setActiveSpeaker(runs[0].speaker);
+    setSpokenOverride(stripSpeakerMarks(script));
+
+    // Tour 1 lancé SYNCHRONEMENT dans le geste utilisateur (aucun await avant audio.play() !)
+    audio.src = urls[0];
+    const firstPlayPromise = audio.play();
+
+    // Pendant que le Tour 1 joue, on précharge en parallèle les tours suivants (le chien cyber !) en mémoire.
+    const prefetches = urls.slice(1).map((u) =>
+      fetch(u)
+        .then((r) => (r.ok ? r.blob() : null))
+        .then((blob) => (blob ? URL.createObjectURL(blob) : null))
+        .catch(() => null),
+    );
 
     const objectUrls: string[] = [];
     try {
-      const audio = dialogueAudioRef.current;
-      if (!audio) throw new Error("audio absent");
-      for (let i = 0; i < runs.length; i++) {
+      await new Promise<void>((resolve, reject) => {
+        audio.onended = () => resolve();
+        audio.onerror = () => reject(new Error("Audio Tour 1 indisponible"));
+        if (firstPlayPromise) firstPlayPromise.catch(reject);
+      });
+
+      for (let i = 1; i < runs.length; i++) {
         if (dialogueTokenRef.current !== token) break;
-        const blobUrl = await fetches[i];
-        objectUrls.push(blobUrl);
+        const blobUrl = await prefetches[i - 1];
+        if (blobUrl) objectUrls.push(blobUrl);
         if (dialogueTokenRef.current !== token) break;
         setActiveSpeaker(runs[i].speaker);
         setSpeaking(true);
+        primeSpeakerVideos();
         await new Promise<void>((resolve, reject) => {
           audio.onended = () => resolve();
-          audio.onerror = () => reject(new Error("lecture audio impossible"));
-          audio.src = blobUrl;
+          audio.onerror = () => reject(new Error(`Audio Tour ${i + 1} indisponible`));
+          audio.src = blobUrl ?? urls[i];
           const p = audio.play();
           if (p) p.catch(reject);
         });
       }
-    } catch {
+    } catch (err) {
       if (dialogueTokenRef.current === token) {
+        const msg = err instanceof Error ? err.message : "Lecture bloquée par le téléphone";
+        setAudioError(`Son bloqué ou interrompu (${msg}) — repli sur la voix du téléphone.`);
         speakFrench(
           script,
           () => setSpeaking(true),
@@ -493,7 +529,10 @@ export default function HomePage() {
             }
           },
           (s) => {
-            if (dialogueTokenRef.current === token) setActiveSpeaker(s);
+            if (dialogueTokenRef.current === token) {
+              setActiveSpeaker(s);
+              primeSpeakerVideos();
+            }
           },
         );
         for (const u of objectUrls) URL.revokeObjectURL(u);
@@ -540,15 +579,22 @@ export default function HomePage() {
   }
 
   useEffect(() => {
-    if (podcastPhase !== "speaking" || dialoguePlaying) return;
+    if (podcastPhase !== "speaking" || dialoguePlaying || radioPlayTick === 0) return;
     setActiveSpeaker(1);
-    const toDog = window.setTimeout(() => setActiveSpeaker(2), 9000);
-    const backR1 = window.setTimeout(() => setActiveSpeaker(1), 26000);
+    primeSpeakerVideos();
+    const toDog = window.setTimeout(() => {
+      setActiveSpeaker(2);
+      primeSpeakerVideos();
+    }, 9500);
+    const backR1 = window.setTimeout(() => {
+      setActiveSpeaker(1);
+      primeSpeakerVideos();
+    }, 26500);
     return () => {
       window.clearTimeout(toDog);
       window.clearTimeout(backR1);
     };
-  }, [podcastPhase, dialoguePlaying]);
+  }, [podcastPhase, dialoguePlaying, radioPlayTick]);
 
   useEffect(() => {
     const onVisible = () => {
@@ -599,6 +645,8 @@ export default function HomePage() {
   }
 
   function testVoice() {
+    primeSpeakerVideos();
+    setAudioError(null);
     setVoiceReady(true);
     if (podcastRef.current) stopPodcast();
     const line = testVoiceLine(lang);
@@ -671,7 +719,12 @@ export default function HomePage() {
           setPodcastPhase("speaking");
         }}
         onPlaying={() => {
-          if (podcastRef.current) radioErrorsRef.current = 0;
+          if (!podcastRef.current) return;
+          radioErrorsRef.current = 0;
+          setSpeaking(true);
+          setPodcastPhase("speaking");
+          setRadioPlayTick((t) => t + 1);
+          primeSpeakerVideos();
         }}
         onPause={() => {
           if (podcastRef.current) setSpeaking(false);
@@ -770,6 +823,14 @@ export default function HomePage() {
         <div className="brandrow">
           <div>
             <div className="kicker">Voix de l&apos;Agent</div>
+            {speaking && activeSpeaker && (
+              <p aria-live="polite">
+                <span className={activeSpeaker === 2 ? "speaker-banner is-r2" : "speaker-banner"}>
+                  {activeSpeaker === 2 ? "🐕 2e Robot (Chien cyber) parle…" : "🤖 1er Robot (Trader 974) parle…"}
+                </span>
+              </p>
+            )}
+            {audioError && <p className="erreur small">{audioError}</p>}
             <p className="voice-text">{bubbleLine}</p>
             {podcastPhase !== "off" && (
               <p className="badges" aria-live="polite">
