@@ -143,12 +143,25 @@ export interface VoiceLine {
   market?: string;
 }
 
+export interface SpikeCounterMarket {
+  symbol: string;
+  disponible: boolean;
+  [key: string]: unknown;
+}
+
+export interface SpikeCounters {
+  accountId: string;
+  lu_a?: string | null;
+  markets: SpikeCounterMarket[];
+}
+
 export interface AccountSnapshot {
   account: LiveAccount | null;
   markets: MarketState[];
   updatedAt: string | null;
   seeded: boolean;
   seedLabel: string | null;
+  spike_counters?: SpikeCounters | null;
 }
 
 export interface AccountBundle {

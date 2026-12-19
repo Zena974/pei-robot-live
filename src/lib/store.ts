@@ -553,6 +553,11 @@ export async function ingestTelemetry(body: Record<string, unknown>): Promise<Ac
       leverage: liveAccount.leverage || meta.leverage,
     };
 
+    let spikeCounters = previous.live.spike_counters ?? null;
+    if (body.spike_counters && typeof body.spike_counters === "object") {
+      spikeCounters = body.spike_counters as NonNullable<AccountSnapshot["spike_counters"]>;
+    }
+
     const next: AccountBundle = {
       meta: nextMeta,
       live: {
@@ -561,6 +566,7 @@ export async function ingestTelemetry(body: Record<string, unknown>): Promise<Ac
         updatedAt,
         seeded: false,
         seedLabel: null,
+        spike_counters: spikeCounters ?? null,
       },
       trades: [...tradeMap.values()].sort((a, b) => b.time.localeCompare(a.time)),
       agentLog: [...previous.agentLog],

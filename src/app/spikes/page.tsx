@@ -1,0 +1,203 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+
+type SpikeMarket = {
+  symbol: string;
+  disponible?: boolean;
+  date_reunion?: string;
+  heure_reunion?: string;
+  direction?: string;
+  spikes_today?: number | string;
+  target_spikes?: number | string;
+  last_spike_time_reu?: string;
+  last_spike_pts?: number | string;
+  trade_taken_today?: number | string | boolean;
+  last_trade_ticket?: string | number;
+  lot?: number | string;
+  tp_pts?: number | string;
+  sl_pts?: number | string;
+  open_positions?: number | string;
+  connecte?: number | string;
+  fichier_maj?: string;
+  erreur?: string;
+};
+
+const ORDER = ["BOOM_100", "BOOM_200", "CRASH_100", "CRASH_200"] as const;
+const REF: Record<string, { direction: "VENTE" | "ACHAT"; target: number }> = {
+  BOOM_100: { direction: "VENTE", target: 103 },
+  BOOM_200: { direction: "VENTE", target: 161 },
+  CRASH_100: { direction: "ACHAT", target: 104 },
+  CRASH_200: { direction: "ACHAT", target: 163 },
+};
+
+function num(v: unknown): number | null {
+  if (v === undefined || v === null || v === "") return null;
+  const n = Number(String(v).replace(",", "."));
+  return Number.isFinite(n) ? n : null;
+}
+
+function reunionNow(): Date {
+  return new Date(Date.now() + 4 * 3600 * 1000);
+}
+
+function countdown(): string {
+  const r = reunionNow();
+  const elapsed = ((r.getUTCHours() * 60 + r.getUTCMinutes()) * 60 + r.getUTCSeconds());
+  let left = 24 * 3600 - elapsed;
+  if (left <= 0) left += 24 * 3600;
+  const h = Math.floor(left / 3600);
+  const m = Math.floor((left % 3600) / 60);
+  const s = left % 60;
+  return [h, m, s].map((x) => String(x).padStart(2, "0")).join(":");
+}
+
+function clock(): string {
+  const r = reunionNow();
+  return [r.getUTCHours(), r.getUTCMinutes(), r.getUTCSeconds()].map((x) => String(x).padStart(2, "0")).join(":");
+}
+
+function dateReu(): string {
+  const r = reunionNow();
+  return [String(r.getUTCDate()).padStart(2, "0"), String(r.getUTCMonth() + 1).padStart(2, "0"), r.getUTCFullYear()].join("/");
+}
+
+function fmtLot(v: unknown): string {
+  const n = num(v);
+  return (n ?? 0.03).toFixed(2).replace(".", ",");
+}
+
+export default function SpikesPage() {
+  const [markets, setMarkets] = useState<SpikeMarket[]>([]);
+  const [updatedAt, setUpdatedAt] = useState<string | null>(null);
+  const [readAt, setReadAt] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [, setTick] = useState(0);
+
+  const load = useCallback(async () => {
+    try {
+      const res = await fetch("/api/spikes", { cache: "no-store" });
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      const data = (await res.json()) as {
+        updatedAt: string | null;
+        spike_counters: { markets?: SpikeMarket[]; lu_a?: string } | null;
+      };
+      setMarkets(data.spike_counters?.markets ?? []);
+      setReadAt(data.spike_counters?.lu_a ?? null);
+      setUpdatedAt(data.updatedAt);
+      setError(null);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Erreur de lecture");
+    }
+  }, []);
+
+  useEffect(() => {
+    load();
+    const a = setInterval(load, 5000);
+    const t = setInterval(() => setTick((x) => x + 1), 1000);
+    if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => undefined);
+    return () => {
+      clearInterval(a);
+      clearInterval(t);
+    };
+  }, [load]);
+
+  const bySymbol = new Map(markets.map((m) => [m.symbol, m]));
+  const anyLive = ORDER.some((s) => bySymbol.get(s)?.disponible);
+
+  return (
+    <main className="app spikes-app">
+      <header className="topbar">
+        <div className="brandrow">
+          <div>
+            <div className="kicker">PEI Compteur Spikes</div>
+            <h1>PEI Compteur Spikes Live</h1>
+            <p className="muted small">
+              Compte 6736239 · Headway-Demo · heure de La Réunion (UTC+4) · {dateReu()} {clock()}
+            </p>
+          </div>
+          <div className="countdown" aria-live="off">
+            <span className="muted small">Reset minuit dans</span>
+            <strong>{countdown()}</strong>
+          </div>
+        </div>
+        <nav className="viewnav" aria-label="Vues">
+          <a className="chip" href="/">Robot MACD</a>
+          <a className="chip active" href="/spikes">Compteur Spikes</a>
+        </nav>
+        <div className="badges">
+          <span className="badge">lot 0,03 · TP 200 · SL 0</span>
+          <span className={anyLive ? "badge ok" : "badge warn"}>
+            {anyLive ? "Compteurs reçus du robot" : "En attente des fichiers du robot compteur"}
+          </span>
+          {updatedAt && <span className="badge">Dernier relevé {new Date(updatedAt).toLocaleTimeString("fr-FR", { timeZone: "Indian/Reunion" })}</span>}
+          {readAt && <span className="badge">Lu par le pont à {readAt.slice(11, 19)}</span>}
+        </div>
+        {error && <p className="erreur">Lecture impossible : {error}</p>}
+      </header>
+
+      <section className="spike-grid">
+        {ORDER.map((sym) => {
+          const m = bySymbol.get(sym);
+          const ref = REF[sym];
+          const live = Boolean(m?.disponible);
+          const count = live ? num(m?.spikes_today) : null;
+          const target = (live ? num(m?.target_spikes) : null) ?? ref.target;
+          const dirRaw = String(m?.direction ?? ref.direction).toUpperCase();
+          const dir: "VENTE" | "ACHAT" = dirRaw.includes("ACHAT") || dirRaw.includes("BUY") ? "ACHAT" : dirRaw.includes("VENTE") || dirRaw.includes("SELL") ? "VENTE" : ref.direction;
+          const pct = count === null || target <= 0 ? 0 : Math.max(0, Math.min(100, (count / target) * 100));
+          const remaining = count === null ? null : Math.max(0, target - count);
+          const taken = live && (m?.trade_taken_today === true || Number(m?.trade_taken_today) === 1);
+          const boom = sym.startsWith("BOOM");
+          return (
+            <article key={sym} className={"spike-card " + (boom ? "boom" : "crash")}>
+              <header>
+                <h2>{sym.replace("_", " ")}</h2>
+                <span className={taken ? "badge ok" : live ? "badge" : "badge warn"}>
+                  {taken ? "Trade du jour déclenché" : live ? "En comptage" : "En attente du robot"}
+                </span>
+              </header>
+              <div className="spike-big">
+                <strong>{count === null ? "—" : count}</strong>
+                <span>/ {target}</span>
+              </div>
+              <div className="spike-bar" role="progressbar" aria-valuenow={Math.round(pct)} aria-valuemin={0} aria-valuemax={100}>
+                <div className="spike-fill" style={{ width: pct + "%" }} />
+              </div>
+              <p className="small">
+                {pct.toFixed(0)} % du seuil du jour
+                {remaining !== null && (
+                  <> · {remaining > 0 ? <>encore <strong>{remaining}</strong> spike{remaining > 1 ? "s" : ""} avant {dir}</> : <>seuil atteint</>}</>
+                )}
+              </p>
+              <div className="badges">
+                <span className={"badge " + (dir === "VENTE" ? "sell" : "buy")}>{dir} auto à {target}</span>
+                <span className="badge">lot {fmtLot(m?.lot)} · TP {num(m?.tp_pts) ?? 200} · SL {num(m?.sl_pts) ?? 0}</span>
+              </div>
+              <dl className="spike-meta">
+                <div>
+                  <dt>Dernier spike</dt>
+                  <dd>
+                    {live && m?.last_spike_time_reu && m.last_spike_time_reu !== "0" ? m.last_spike_time_reu : "—"}
+                    {live && num(m?.last_spike_pts) !== null ? " · " + num(m?.last_spike_pts) + " pts" : ""}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Positions ouvertes (robot)</dt>
+                  <dd>{live && num(m?.open_positions) !== null ? num(m?.open_positions) : "—"}</dd>
+                </div>
+                {taken && m?.last_trade_ticket ? (
+                  <div>
+                    <dt>Ticket du trade</dt>
+                    <dd>{String(m.last_trade_ticket)}</dd>
+                  </div>
+                ) : null}
+              </dl>
+            </article>
+          );
+        })}
+      </section>
+      <p className="muted small">Seuils de référence : moyenne des spikes par jour sur 50 semaines de 2026 (BOOM 100 : 103,3 · BOOM 200 : 161,1 · CRASH 100 : 103,8 · CRASH 200 : 163,3). Compteur remis à zéro à minuit, heure de La Réunion.</p>
+    </main>
+  );
+}

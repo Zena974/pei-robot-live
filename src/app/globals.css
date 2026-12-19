@@ -519,3 +519,28 @@ th { color: var(--muted); font-weight: 600; }
   .verifier-pill { justify-self: center; }
   .verifier-markets { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* CDC-154 : navigation des vues + compteur de spikes */
+.viewnav { display: flex; flex-wrap: wrap; gap: 8px; }
+a.chip { text-decoration: none; display: inline-flex; align-items: center; }
+.chip.active { border-color: var(--emerald); color: var(--emerald); }
+.countdown { text-align: right; display: grid; gap: 2px; }
+.countdown strong { font-size: 22px; font-variant-numeric: tabular-nums; color: var(--amber); }
+.spike-grid { display: grid; gap: 12px; grid-template-columns: 1fr; }
+@media (min-width: 760px) { .spike-grid { grid-template-columns: 1fr 1fr; } }
+.spike-card { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 14px; display: grid; gap: 10px; }
+.spike-card.boom { border-top: 3px solid var(--red); }
+.spike-card.crash { border-top: 3px solid var(--green); }
+.spike-card header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.spike-card h2 { font-size: 18px; }
+.spike-big { display: flex; align-items: baseline; gap: 8px; }
+.spike-big strong { font-size: 48px; line-height: 1; font-variant-numeric: tabular-nums; }
+.spike-big span { font-size: 22px; color: var(--muted); }
+.spike-bar { height: 12px; border-radius: 999px; background: var(--bg-2); border: 1px solid var(--line); overflow: hidden; }
+.spike-fill { height: 100%; background: linear-gradient(90deg, var(--emerald), var(--amber)); transition: width 0.4s ease; }
+.badge.sell { border-color: #7a3326; background: var(--red-dim); color: #ffb2a3; }
+.badge.buy { border-color: #1f6b48; background: var(--green-dim); color: var(--green); }
+.spike-meta { margin: 0; display: grid; gap: 6px; }
+.spike-meta div { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; }
+.spike-meta dt { color: var(--muted); }
+.spike-meta dd { margin: 0; text-align: right; }

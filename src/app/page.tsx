@@ -778,6 +778,11 @@ export default function HomePage() {
           <p className="seednote">{current.live.seedLabel}. Les relevés suivants remplaceront cette photographie dès que le pont MT5 publiera.</p>
         )}
 
+        <nav className="viewnav" aria-label="Vues">
+          <a className="chip active" href="/">Robot MACD</a>
+          <a className="chip" href="/spikes">Compteur Spikes</a>
+        </nav>
+
         <div className="actions">
           <button className="btn primary" onClick={() => refresh(true)}>Actualiser maintenant</button>
           {refreshedAt && <span className="muted small">Page relue à {formatReunion(refreshedAt)}</span>}
