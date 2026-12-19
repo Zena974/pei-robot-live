@@ -460,7 +460,7 @@ export function buildMarketBriefing(account: AccountBundle, lang: SpeechLang): s
     sentences.push(rcf ? "Maintenant, les marchés." : "Maintenant, les marchés.");
     for (const market of markets) {
       const info = trendOf(market);
-      sentences.push(`${trendSentence(market, info, lang)} ${outlookSentence(market, info, lang)}`.trim());
+      sentences.push(`${trendSentence(market, info, lang)} ${h1Sentence(market, info, lang)} ${outlookSentence(market, info, lang)}`.trim());
     }
   }
   sentences.push(rcf ? "Mi continue de guetter, mi reviens vers ou." : "Je continue de surveiller, je reviens vers toi.");
@@ -480,6 +480,8 @@ export function buildShortMarketUpdate(account: AccountBundle, lang: SpeechLang)
       return rcf ? `${name} lé plat` : `${name} est plat`;
     });
     sentences.push(`Côté marchés, ${bits.join(", ")}.`);
+    const h1bits = known.map(({ m, info }) => h1ShortBit(m, info, lang)).filter((x): x is string => Boolean(x));
+    if (h1bits.length > 0) sentences.push(`${rcf ? "Su la bougie H1" : "Sur la bougie H1"} : ${h1bits.join(", ")}.`);
   } else if (markets.length > 0) {
     sentences.push(rcf ? "Mi na pas encore assez d'historique pou la tendance des marchés." : "Je n'ai pas encore assez d'historique pour la tendance des marchés.");
   }
@@ -528,7 +530,7 @@ export function buildAllAccountsBriefing(accounts: AccountBundle[], lang: Speech
     sentences.push(rcf ? "Maintenant, les marchés." : "Maintenant, les marchés.");
     for (const market of sortedMarkets(source)) {
       const info = trendOf(market);
-      sentences.push(`${trendSentence(market, info, lang)} ${outlookSentence(market, info, lang)}`.trim());
+      sentences.push(`${trendSentence(market, info, lang)} ${h1Sentence(market, info, lang)} ${outlookSentence(market, info, lang)}`.trim());
     }
   }
   sentences.push(rcf ? "Mi continue de guetter, mi reviens vers ou." : "Je continue de surveiller, je reviens vers toi.");
@@ -545,4 +547,106 @@ export function buildAllAccountsShortUpdate(accounts: AccountBundle[], lang: Spe
     sentences.push(...short.slice(1));
   }
   return sentences.join(" ");
+}
+
+// ---------------------------------------------------------------------------
+// Bougie H1 : sens, amplitude, bougie précédente et alignement avec le mouvement court.
+// ---------------------------------------------------------------------------
+
+type H1Dir = "up" | "down" | "neutral";
+
+function h1Direction(open: number, close: number, high: number, low: number): H1Dir {
+  const body = close - open;
+  const range = Math.max(0, high - low);
+  if (body === 0 || Math.abs(body) < Math.max(1, range * 0.1)) return "neutral";
+  return body > 0 ? "up" : "down";
+}
+
+function h1StartLabel(iso: string | undefined): string | null {
+  if (!iso) return null;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return null;
+  const h = new Intl.DateTimeFormat("fr-FR", { timeZone: "Indian/Reunion", hour: "2-digit", hour12: false })
+    .formatToParts(d)
+    .find((part) => part.type === "hour")?.value;
+  return h === undefined ? null : `${Number(h)} heures`;
+}
+
+function h1Sentence(market: MarketState, info: TrendInfo, lang: SpeechLang): string {
+  const rcf = lang === "rcf";
+  const name = spokenMarket(market.symbol);
+  const { h1Open: o, h1High: h, h1Low: l, h1Close: c } = market;
+  if (!positive(o) || !positive(h) || !positive(l) || !positive(c)) {
+    return rcf ? `Pou ${name}, mi na pas encore la bougie H1.` : `Pour ${name}, je n'ai pas encore la bougie H1.`;
+  }
+  const dir = h1Direction(o, c, h, l);
+  const body = Math.abs(c - o);
+  const range = Math.max(0, h - l);
+  const start = h1StartLabel(market.h1Start);
+  const depuis = start ? (rcf ? ` depuis ${start}` : ` depuis ${start}`) : "";
+  let s: string;
+  if (dir === "up") {
+    s = rcf
+      ? `Su ${name}, la bougie H1 lé haussière${depuis}, plus ${spokenPoints(body)} points depuis son ouverture.`
+      : `Sur ${name}, la bougie H1 est haussière${depuis}, plus ${spokenPoints(body)} points depuis son ouverture.`;
+  } else if (dir === "down") {
+    s = rcf
+      ? `Su ${name}, la bougie H1 lé baissière${depuis}, moins ${spokenPoints(body)} points depuis son ouverture.`
+      : `Sur ${name}, la bougie H1 est baissière${depuis}, moins ${spokenPoints(body)} points depuis son ouverture.`;
+  } else {
+    s = rcf
+      ? `Su ${name}, la bougie H1 lé neutre${depuis}, le prix lé presque au même niveau que son ouverture.`
+      : `Sur ${name}, la bougie H1 est neutre${depuis}, le prix est presque au même niveau que son ouverture.`;
+  }
+  s += rcf
+    ? ` Son amplitude lé de ${spokenPoints(range)} points, entre ${spokenPrice(l)} et ${spokenPrice(h)}.`
+    : ` Son amplitude est de ${spokenPoints(range)} points, entre ${spokenPrice(l)} et ${spokenPrice(h)}.`;
+
+  if (positive(market.h1PrevOpen) && positive(market.h1PrevClose)) {
+    const po = market.h1PrevOpen;
+    const pc = market.h1PrevClose;
+    const pdir = h1Direction(po, pc, market.h1PrevHigh ?? Math.max(po, pc), market.h1PrevLow ?? Math.min(po, pc));
+    const pb = Math.abs(pc - po);
+    const word = pdir === "up" ? (rcf ? "haussière" : "haussière") : pdir === "down" ? "baissière" : "neutre";
+    s += rcf
+      ? ` La bougie H1 d'avant l'était ${word}${pdir === "neutral" ? "" : `, de ${spokenPoints(pb)} points`}.`
+      : ` La bougie H1 précédente était ${word}${pdir === "neutral" ? "" : `, de ${spokenPoints(pb)} points`}.`;
+  }
+
+  // Alignement avec le mouvement court (historique des prix récents).
+  if (info.trend === "up" || info.trend === "down") {
+    if (dir === "neutral") {
+      s += rcf
+        ? ` À court terme ça ${info.trend === "up" ? "monte" : "descend"}, alors que la bougie H1 lé neutre.`
+        : ` À court terme ça ${info.trend === "up" ? "monte" : "baisse"}, alors que la bougie H1 est neutre.`;
+    } else if (dir === info.trend) {
+      s += rcf ? " Le mouvement court terme va dans le même sens que la bougie H1." : " Le mouvement à court terme va dans le même sens que la bougie H1.";
+    } else {
+      s += rcf
+        ? ` Attention, à court terme ça ${info.trend === "up" ? "monte" : "descend"}, donc ça va contre la bougie H1.`
+        : ` Attention, à court terme ça ${info.trend === "up" ? "monte" : "baisse"}, donc ça va contre la bougie H1.`;
+    }
+  } else if (info.trend === "flat") {
+    s += rcf ? " À court terme le prix bouge presque pas." : " À court terme le prix bouge très peu.";
+  }
+  return s;
+}
+
+function h1ShortBit(market: MarketState, info: TrendInfo, lang: SpeechLang): string | null {
+  const rcf = lang === "rcf";
+  const { h1Open: o, h1High: h, h1Low: l, h1Close: c } = market;
+  if (!positive(o) || !positive(h) || !positive(l) || !positive(c)) return null;
+  const dir = h1Direction(o, c, h, l);
+  const body = spokenPoints(c - o);
+  const name = spokenMarket(market.symbol);
+  let s =
+    dir === "up"
+      ? `${name} bougie H1 ${rcf ? "haussière" : "haussière"} plus ${body} points`
+      : dir === "down"
+        ? `${name} bougie H1 baissière moins ${body} points`
+        : `${name} bougie H1 neutre`;
+  if ((info.trend === "up" || info.trend === "down") && (dir === "up" || dir === "down") && dir !== info.trend) {
+    s += rcf ? ", contre le court terme" : ", contre le court terme";
+  }
+  return s;
 }

@@ -371,6 +371,13 @@ function normalizeMarket(raw: Record<string, unknown>, previous?: MarketState): 
     niveau: asNumber(raw.niveau, previous?.niveau ?? 0),
     derniereAction: String(raw.derniere_action ?? raw.derniereAction ?? previous?.derniereAction ?? "—"),
   };
+  const h1Keys = ["h1Open", "h1High", "h1Low", "h1Close", "h1Bars", "h1PrevOpen", "h1PrevHigh", "h1PrevLow", "h1PrevClose"] as const;
+  for (const key of h1Keys) {
+    const value = raw[key] !== undefined ? Number(raw[key]) : previous?.[key];
+    if (typeof value === "number" && Number.isFinite(value)) market[key] = value;
+  }
+  const h1Start = typeof raw.h1Start === "string" ? raw.h1Start : previous?.h1Start;
+  if (h1Start) market.h1Start = h1Start;
   const history = normalizeHistory(raw.history ?? raw.historique);
   if (history) market.history = history;
   else if (previous?.history) market.history = previous.history;

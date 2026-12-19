@@ -57,6 +57,18 @@ export interface MarketState {
   close1: number;
   niveau: number;
   derniereAction: string;
+  /** Bougie H1 en cours (heure serveur), reconstruite depuis les bougies M1 de l'observateur. */
+  h1Open?: number;
+  h1High?: number;
+  h1Low?: number;
+  h1Close?: number;
+  h1Start?: string;
+  h1Bars?: number;
+  /** Bougie H1 précédente (clôturée). */
+  h1PrevOpen?: number;
+  h1PrevHigh?: number;
+  h1PrevLow?: number;
+  h1PrevClose?: number;
 }
 
 export interface TradeRecord {
