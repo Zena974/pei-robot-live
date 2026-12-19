@@ -30,7 +30,7 @@ const ALL = "tous";
 
 type PodcastPhase = "off" | "speaking" | "waiting";
 
-const APP_BUILD = "Radio v11 · Duo Synchro";
+const APP_BUILD = "Radio v12 · MACD Pur";
 
 /** Débloque les vidéos de bouche des 2 robots dans le geste tactile mobile (iOS Safari / Android Chrome). */
 function primeSpeakerVideos() {
