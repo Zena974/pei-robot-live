@@ -8,6 +8,8 @@ import { MARKETS } from "@/lib/types";
 import { formatReunion, formatReunionShort, isStale } from "@/lib/time";
 import { LiveMiniChart } from "@/components/LiveMiniChart";
 import { MacdAdxChart } from "@/components/MacdAdxChart";
+import { VerifierRobot } from "@/components/VerifierRobot";
+import { stripSpeakerMarks } from "@/lib/alignment";
 import { RobotMascot, type AvatarMode, type RobotMood } from "@/components/RobotMascot";
 import {
   buildAllAccountsBriefing,
@@ -27,7 +29,7 @@ const ALL = "tous";
 
 type PodcastPhase = "off" | "speaking" | "waiting";
 
-const APP_BUILD = "Radio v8 · Explication trades";
+const APP_BUILD = "Radio v9 · Duo Robots";
 
 /** Flux radio MP3 continu généré par le serveur (comme une radio en direct, continue écran éteint). */
 function radioStreamUrl(account: string, lang: SpeechLang, mode: "full" | "short"): string {
@@ -49,6 +51,7 @@ let speakToken = 0;
 
 /** Lit un texte, découpé en phrases pour éviter les coupures des longues lectures (Chrome, mobile). */
 function speakFrench(text: string, onStart?: () => void, onEnd?: () => void) {
+  text = stripSpeakerMarks(text);
   if (!window.speechSynthesis) {
     onEnd?.();
     return;
@@ -215,7 +218,9 @@ export default function HomePage() {
   const mood = robotMood(moodAccount, lang);
   const fallbackCue = liveCue(moodAccount);
   const latestLine = lastVoice ? spokenText(lastVoice, lang) : localizeCue(fallbackCue.cue, lang, fallbackCue.market);
-  const bubbleLine = spokenOverride ?? latestLine;
+  const bubbleLine = stripSpeakerMarks(spokenOverride ?? latestLine);
+  const duoBase = selected === ALL ? accounts.find((a) => a.meta.id === "6736239") ?? accounts[0] ?? null : current;
+  const duoAccount = duoBase ? withSharedMarkets(duoBase, accounts) : null;
 
 
   function briefingText(short: boolean, snapshot?: TelemetryResponse | null, accountId?: string): string {
@@ -602,6 +607,7 @@ export default function HomePage() {
       </section>
 
       <section className="voicebar">
+        <div className="duo-robots">
         <RobotMascot
           mood={mood.mood}
           speaking={speaking}
@@ -609,6 +615,13 @@ export default function HomePage() {
           moodLabel={speaking ? moodLine(lang, "speak") : mood.label}
           avatar={avatar}
         />
+        <VerifierRobot
+          markets={duoAccount?.live.markets ?? []}
+          trades={duoAccount?.trades ?? []}
+          speaking={speaking}
+          accountLabel={duoAccount ? `Compte ${duoAccount.meta.login}` : undefined}
+        />
+        </div>
         <div className="brandrow">
           <div>
             <div className="kicker">Voix de l&apos;Agent</div>

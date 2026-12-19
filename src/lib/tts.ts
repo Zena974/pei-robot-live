@@ -1,4 +1,5 @@
 import { MsEdgeTTS, OUTPUT_FORMAT } from "msedge-tts";
+import { splitBySpeaker, stripSpeakerMarks } from "./alignment";
 
 export type TtsEngine = "edge-tts" | "google-tts";
 
@@ -8,6 +9,12 @@ export interface TtsResult {
 }
 
 const EDGE_VOICE = "fr-FR-HenriNeural";
+/** Radio v9 : voix du 2e robot (Vérificateur Alignement), différente de celle du 1er robot. */
+const EDGE_VOICE_ROBOT2 = "fr-FR-DeniseNeural";
+export type Speaker = 1 | 2;
+function voiceFor(speaker: Speaker): string {
+  return speaker === 2 ? EDGE_VOICE_ROBOT2 : EDGE_VOICE;
+}
 const EDGE_TIMEOUT_MS = 40000;
 const GOOGLE_CHUNK = 180;
 const MAX_TEXT = 3000;
@@ -41,10 +48,10 @@ function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise
   });
 }
 
-async function edgeOnce(text: string): Promise<Buffer> {
+async function edgeOnce(text: string, speaker: Speaker = 1): Promise<Buffer> {
   const tts = new MsEdgeTTS();
   try {
-    await withTimeout(tts.setMetadata(EDGE_VOICE, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3), EDGE_TIMEOUT_MS, "edge-tts");
+    await withTimeout(tts.setMetadata(voiceFor(speaker), OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3), EDGE_TIMEOUT_MS, "edge-tts");
     const { audioStream } = tts.toStream(escapeXml(text));
     const audio = await withTimeout(
       new Promise<Buffer>((resolve, reject) => {
@@ -70,7 +77,18 @@ async function edgeOnce(text: string): Promise<Buffer> {
 /** Voix neuronale Microsoft Edge (fr-FR-HenriNeural), sans clé API.
  *  Les longs points sont découpés en morceaux synthétisés en parallèle (plus rapide), puis concaténés. */
 async function edgeTts(text: string): Promise<Buffer> {
-  const chunks = splitForGoogle(text, 450);
+  const runs = splitBySpeaker(text);
+  if (runs.some((r) => r.speaker === 2)) {
+    const jobs: { text: string; speaker: Speaker }[] = [];
+    for (const run of runs) for (const c of splitForGoogle(run.text, 450)) jobs.push({ text: c, speaker: run.speaker });
+    const parts: Buffer[] = [];
+    for (let i = 0; i < jobs.length; i += 4) {
+      const batch = await Promise.all(jobs.slice(i, i + 4).map((j) => edgeOnce(j.text, j.speaker)));
+      parts.push(...batch);
+    }
+    return Buffer.concat(parts.map(stripId3));
+  }
+  const chunks = splitForGoogle(stripSpeakerMarks(text), 450);
   if (chunks.length <= 1) return edgeOnce(text);
   const parts: Buffer[] = [];
   for (let i = 0; i < chunks.length; i += 4) {
@@ -142,7 +160,16 @@ function stripId3(buffer: Buffer): Buffer {
 
 /** Synthèse MP3 en français : Edge neural d'abord, Google Translate TTS en secours. */
 export async function synthesizeFrenchMp3(rawText: string): Promise<TtsResult> {
-  const text = cleanText(rawText) || "Je n'ai pas encore de commentaire.";
+  const marked = rawText.replace(/\s+/g, " ").trim();
+  const text = cleanText(stripSpeakerMarks(rawText)) || "Je n'ai pas encore de commentaire.";
+  if (marked.includes("\u27E6R2\u27E7")) {
+    try {
+      return { audio: await edgeTts(marked), engine: "edge-tts" };
+    } catch (error) {
+      console.warn("[tts] edge-tts indisponible (duo), bascule Google :", error instanceof Error ? error.message : error);
+    }
+    return { audio: await googleTts(text), engine: "google-tts" };
+  }
   try {
     return { audio: await edgeTts(text), engine: "edge-tts" };
   } catch (error) {
@@ -158,10 +185,10 @@ export async function synthesizeFrenchMp3(rawText: string): Promise<TtsResult> {
 
 const EDGE_CHUNK_TIMEOUT_MS = 15000;
 
-async function edgeChunk(text: string): Promise<Buffer> {
+async function edgeChunk(text: string, speaker: Speaker = 1): Promise<Buffer> {
   const tts = new MsEdgeTTS();
   try {
-    await withTimeout(tts.setMetadata(EDGE_VOICE, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3), EDGE_CHUNK_TIMEOUT_MS, "edge-tts");
+    await withTimeout(tts.setMetadata(voiceFor(speaker), OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3), EDGE_CHUNK_TIMEOUT_MS, "edge-tts");
     const { audioStream } = tts.toStream(escapeXml(text));
     const audio = await withTimeout(
       new Promise<Buffer>((resolve, reject) => {
@@ -185,12 +212,12 @@ async function edgeChunk(text: string): Promise<Buffer> {
 }
 
 /** Synthétise un morceau : edge-tts, nouvel essai si échec, puis Google (MP3 24 kHz mono 64 kb/s, tags ID3 retirés). */
-export async function synthesizeChunkMp3(rawText: string): Promise<TtsResult> {
-  const text = cleanText(rawText);
+export async function synthesizeChunkMp3(rawText: string, speaker: Speaker = 1): Promise<TtsResult> {
+  const text = cleanText(stripSpeakerMarks(rawText));
   if (!text) throw new Error("morceau vide");
   for (let attempt = 1; attempt <= 2; attempt++) {
     try {
-      return { audio: await edgeChunk(text), engine: "edge-tts" };
+      return { audio: await edgeChunk(text, speaker), engine: "edge-tts" };
     } catch (error) {
       console.warn("[tts] edge-tts essai " + attempt + " échoué :", error instanceof Error ? error.message : error);
     }
@@ -237,4 +264,23 @@ export function splitRadioChunks(rawText: string, firstMax = 150, restMax = 280)
     if (cut > 0) chunks.splice(0, 1, head.slice(0, cut + 1).trim(), head.slice(cut + 1).trim());
   }
   return chunks;
+}
+
+export interface RadioChunk {
+  text: string;
+  speaker: Speaker;
+}
+
+/** Comme splitRadioChunks, mais sans jamais mélanger les répliques du 1er et du 2e robot dans un même morceau. */
+export function splitRadioChunksBySpeaker(rawText: string): RadioChunk[] {
+  const runs = splitBySpeaker(rawText);
+  if (runs.length <= 1 && (runs[0]?.speaker ?? 1) === 1) {
+    return splitRadioChunks(stripSpeakerMarks(rawText)).map((text) => ({ text, speaker: 1 as Speaker }));
+  }
+  const out: RadioChunk[] = [];
+  for (const run of runs) {
+    const first = out.length === 0;
+    for (const text of splitRadioChunks(run.text, first ? 150 : 240, 280)) out.push({ text, speaker: run.speaker });
+  }
+  return out;
 }

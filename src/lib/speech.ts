@@ -1,5 +1,6 @@
 import { approachingBreakout, breakoutGap, breakoutTriggered, spokenMarket } from "./strategy";
 import type { AccountBundle, MarketState, TradeRecord, VoiceLine } from "./types";
+import { robotDialogueSpeech } from "./alignment";
 
 export type SpeechLang = "fr" | "rcf";
 
@@ -463,6 +464,7 @@ export function buildMarketBriefing(account: AccountBundle, lang: SpeechLang): s
       sentences.push(`${trendSentence(market, info, lang)} ${h1Sentence(market, info, lang)} ${macdAdxSentence(market, lang)} ${outlookSentence(market, info, lang)}`.replace(/\s+/g, " ").trim());
     }
   }
+  if (markets.length > 0) sentences.push(...robotDialogueSpeech(markets, account.trades ?? [], lang, false));
   sentences.push(rcf ? "Mi continue de guetter, mi reviens vers ou." : "Je continue de surveiller, je reviens vers toi.");
   return sentences.filter(Boolean).join(" ");
 }
@@ -508,6 +510,7 @@ export function buildShortMarketUpdate(account: AccountBundle, lang: SpeechLang)
       );
     }
   }
+  if (markets.length > 0) sentences.push(...robotDialogueSpeech(markets, account.trades ?? [], lang, true));
   return sentences.filter(Boolean).join(" ");
 }
 
@@ -535,6 +538,7 @@ export function buildAllAccountsBriefing(accounts: AccountBundle[], lang: Speech
       const info = trendOf(market);
       sentences.push(`${trendSentence(market, info, lang)} ${h1Sentence(market, info, lang)} ${macdAdxSentence(market, lang)} ${outlookSentence(market, info, lang)}`.replace(/\s+/g, " ").trim());
     }
+    sentences.push(...robotDialogueSpeech(sortedMarkets(source), source.trades ?? [], lang, false));
   }
   sentences.push(rcf ? "Mi continue de guetter, mi reviens vers ou." : "Je continue de surveiller, je reviens vers toi.");
   return sentences.join(" ");

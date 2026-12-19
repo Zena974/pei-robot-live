@@ -7,7 +7,7 @@ import {
   withSharedMarkets,
   type SpeechLang,
 } from "@/lib/speech";
-import { splitRadioChunks, synthesizeChunkMp3 } from "@/lib/tts";
+import { splitRadioChunksBySpeaker, synthesizeChunkMp3, type Speaker } from "@/lib/tts";
 import { RADIO_FLOOR_B64, RADIO_START_B64 } from "@/lib/radio-assets";
 
 export const runtime = "nodejs";
@@ -121,6 +121,7 @@ interface Segment {
 
 interface ChunkJob {
   text: string;
+  speaker: Speaker;
   promise: Promise<Segment | null>;
 }
 
@@ -206,14 +207,14 @@ export async function GET(request: Request) {
         job.ready = (async () => {
           try {
             const text = await briefingScript(account, lang, short);
-            const parts = splitRadioChunks(text);
+            const parts = splitRadioChunksBySpeaker(text);
             let chain: Promise<unknown> = Promise.resolve();
-            parts.forEach((part, index) => {
+            parts.forEach(({ text: part, speaker }, index) => {
               // Le morceau i ne démarre qu'une fois le morceau i-PREFETCH terminé : on garde l'ordre et on limite la charge.
               const gate = index >= PREFETCH ? job.chunks[index - PREFETCH].promise : chain;
               const promise = gate
                 .catch(() => undefined)
-                .then(() => synthesizeChunkMp3(part))
+                .then(() => synthesizeChunkMp3(part, speaker))
                 .then((res) => {
                   const cleaned = cleanMp3(res.audio);
                   if (cleaned.audio.length === 0) throw new Error("aucune trame MP3");
@@ -223,7 +224,7 @@ export async function GET(request: Request) {
                   console.warn("[audio-stream] morceau " + index + " perdu :", error instanceof Error ? error.message : error);
                   return null;
                 });
-              job.chunks.push({ text: part, promise });
+              job.chunks.push({ text: part, speaker, promise });
             });
             chain = Promise.resolve();
             if (parts.length === 0) job.failed = true;
