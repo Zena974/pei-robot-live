@@ -554,7 +554,7 @@ a.chip { text-decoration: none; display: inline-flex; align-items: center; }
 .badge.spike-trading { font-size: 11px; padding: 2px 8px; line-height: 1.5; white-space: nowrap; }
 .badge.spike-trading.on { border-color: #1f6b48; background: var(--green-dim); color: var(--green); font-weight: 600; }
 .badge.spike-trading.off { color: var(--muted); }
-.spike-solde { display: inline-flex; align-items: baseline; gap: 8px; flex-wrap: wrap; margin-top: 8px; padding: 3px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel-2); font-size: 12px; font-variant-numeric: tabular-nums; }
+.spike-solde { display: inline-flex; width: fit-content; justify-self: start; align-items: baseline; gap: 8px; flex-wrap: wrap; margin-top: 8px; padding: 3px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel-2); font-size: 12px; font-variant-numeric: tabular-nums; }
 .spike-solde strong { font-size: 13px; }
 .spike-solde .spike-flo.pos { color: var(--green); }
 .spike-solde .spike-flo.neg { color: #ffb2a3; }
