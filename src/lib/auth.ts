@@ -1,7 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 
 export function ingestTokenConfigured(): boolean {
-  return Boolean(process.env.TELEMETRY_INGEST_TOKEN && process.env.TELEMETRY_INGEST_TOKEN.length >= 16);
+  return Boolean(process.env.TELEMETRY_INGEST_TOKEN && process.env.TELEMETRY_INGEST_TOKEN.length >= 8);
 }
 
 export function bearerAuthorized(request: Request): boolean {
