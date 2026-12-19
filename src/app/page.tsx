@@ -26,11 +26,12 @@ const ALL = "tous";
 
 type PodcastPhase = "off" | "speaking" | "waiting";
 
-const SILENCE_SRC = "/silence-45s.mp3";
+const APP_BUILD = "Radio v6";
 
-function briefingAudioUrl(account: string, lang: SpeechLang, mode: "full" | "short"): string {
+/** Flux radio MP3 continu généré par le serveur (comme une radio en direct, continue écran éteint). */
+function radioStreamUrl(account: string, lang: SpeechLang, mode: "full" | "short"): string {
   const params = new URLSearchParams({ account, lang: lang === "rcf" ? "rcf" : "fr", mode, t: String(Date.now()) });
-  return `/api/audio-briefing?${params.toString()}`;
+  return `/api/audio-stream?${params.toString()}`;
 }
 
 function frVoice(): SpeechSynthesisVoice | null {
@@ -116,7 +117,8 @@ export default function HomePage() {
   const selectedRef = useRef<string>("6736239");
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const podcastRef = useRef(false);
-  const trackRef = useRef<"briefing" | "silence">("briefing");
+  const radioModeRef = useRef<"full" | "short">("short");
+  const radioErrorsRef = useRef(0);
   const wakeLockRef = useRef<WakeLockSentinel | null>(null);
   const [podcastPhase, setPodcastPhase] = useState<PodcastPhase>("off");
 
@@ -237,8 +239,9 @@ export default function HomePage() {
   }
 
   // ---------------------------------------------------------------------------
-  // Mode podcast (écran éteint) : l'audio MP3 généré par le serveur continue de
-  // jouer quand le téléphone est verrouillé, contrairement à speechSynthesis.
+  // Radio marché (écran éteint) : un flux MP3 continu /api/audio-stream, comme une
+  // radio en direct. Le flux ne s'arrête jamais (fond sonore très doux entre les
+  // points), donc Android/iOS gardent la lecture même téléphone verrouillé.
   // ---------------------------------------------------------------------------
 
   async function requestWakeLock() {
@@ -273,8 +276,8 @@ export default function HomePage() {
     if (!("mediaSession" in navigator)) return;
     try {
       navigator.mediaSession.metadata = new MediaMetadata({
-        title: "PEI Robot Live — Trader 974",
-        artist: "Point marché en direct",
+        title: "PEI Robot Live — Radio Marché",
+        artist: "Trader 974 · En direct",
         album: "PEI Cassure M5",
         artwork: [
           { src: "/avatar-trader-974.jpg", sizes: "512x512", type: "image/jpeg" },
@@ -283,9 +286,9 @@ export default function HomePage() {
       });
       navigator.mediaSession.setActionHandler("play", () => resumePodcast());
       navigator.mediaSession.setActionHandler("pause", () => pausePodcast());
-      navigator.mediaSession.setActionHandler("nexttrack", () => playBriefingTrack("full"));
+      navigator.mediaSession.setActionHandler("nexttrack", () => reconnectRadio("full"));
       try {
-        navigator.mediaSession.setActionHandler("previoustrack", () => playBriefingTrack("full"));
+        navigator.mediaSession.setActionHandler("previoustrack", () => reconnectRadio("full"));
       } catch {
         /* action non supportée */
       }
@@ -294,30 +297,32 @@ export default function HomePage() {
     }
   }
 
-  /** Lance une piste. Doit partir d'un geste utilisateur la première fois (déblocage audio mobile). */
-  function startTrack(src: string, kind: "briefing" | "silence", fallbackText?: string) {
+  /** Branche l'élément audio sur le flux radio et lance la lecture. */
+  function connectRadio(mode: "full" | "short", userGesture: boolean) {
     const audio = audioRef.current;
     if (!audio) return;
-    trackRef.current = kind;
-    audio.src = src;
+    radioModeRef.current = mode;
+    setPodcastPhase("speaking");
+    audio.src = radioStreamUrl(selectedRef.current, langRef.current, mode);
     const promise = audio.play();
     if (promise) {
       promise.catch((err: unknown) => {
         if (!podcastRef.current) return;
         const name = err && typeof err === "object" && "name" in err ? String((err as { name: string }).name) : "";
-        if (name === "AbortError") return; // piste remplacée par une autre
-        if (kind === "briefing") fallbackToSpeech(fallbackText);
+        if (name === "AbortError") return; // flux remplacé par un autre
+        // Jamais de retour à la voix du navigateur quand l'écran est verrouillé.
+        if (userGesture && document.visibilityState === "visible") fallbackToSpeech(briefingText(mode === "short"));
       });
     }
   }
 
-  function playBriefingTrack(mode: "full" | "short") {
+  /** Reconnexion (bouton « suivant » de l'écran verrouillé, coupure du flux). */
+  function reconnectRadio(mode: "full" | "short") {
     if (!podcastRef.current) return;
-    setPodcastPhase("speaking");
-    startTrack(briefingAudioUrl(selectedRef.current, langRef.current, mode), "briefing", briefingText(mode === "short"));
+    connectRadio(mode, false);
   }
 
-  /** Si la lecture MP3 échoue, on revient à la voix du navigateur (écran allumé seulement). */
+  /** Si la lecture audio échoue vraiment pendant que la page est visible, on revient à la voix du navigateur. */
   function fallbackToSpeech(text?: string) {
     podcastRef.current = false;
     setPodcastPhase("off");
@@ -327,24 +332,19 @@ export default function HomePage() {
   }
 
   function onAudioEnded() {
+    // Un flux radio ne se termine pas : s'il se coupe, on se reconnecte.
     if (!podcastRef.current) return;
-    if (trackRef.current === "briefing") {
-      setSpeaking(false);
-      setPodcastPhase("waiting");
-      startTrack(SILENCE_SRC, "silence");
-    } else {
-      playBriefingTrack("short");
-    }
+    window.setTimeout(() => reconnectRadio(radioModeRef.current), 500);
   }
 
   function onAudioError() {
     if (!podcastRef.current) return;
-    if (trackRef.current === "briefing") {
+    if (document.visibilityState === "visible" && radioErrorsRef.current >= 2) {
       fallbackToSpeech();
-    } else {
-      // Le silence n'a pas pu être lu : on enchaîne quand même sur le point court.
-      playBriefingTrack("short");
+      return;
     }
+    radioErrorsRef.current++;
+    window.setTimeout(() => reconnectRadio(radioModeRef.current), 1500);
   }
 
   function pausePodcast() {
@@ -356,19 +356,21 @@ export default function HomePage() {
   function resumePodcast() {
     const audio = audioRef.current;
     if (!audio || !podcastRef.current) return;
-    audio.play().catch(() => undefined);
+    // Repart sur le direct plutôt que sur un vieux tampon.
+    connectRadio(radioModeRef.current, false);
   }
 
-  /** Active le mode podcast et lance tout de suite le point complet (appelé depuis un clic). */
+  /** Active la radio et lance le flux (appelé directement depuis un clic pour débloquer l'audio mobile). */
   function startPodcast(mode: "full" | "short") {
     podcastRef.current = true;
+    radioErrorsRef.current = 0;
     window.speechSynthesis?.cancel();
     speakToken++;
     setupMediaSession();
     setMediaState("playing");
     requestWakeLock();
     if (!voiceOnRef.current) enableVoice(true);
-    playBriefingTrack(mode);
+    connectRadio(mode, true);
   }
 
   function stopPodcast() {
@@ -380,13 +382,14 @@ export default function HomePage() {
       audio.load();
     }
     setPodcastPhase("off");
+    setSpeaking(false);
     setMediaState("none");
     releaseWakeLock();
   }
 
   function voicePoint() {
     setVoiceReady(true);
-    // Coupe le silence ou la piste en cours et lit immédiatement un point complet.
+    // Reconnecte le flux en demandant le point complet.
     startPodcast("full");
   }
 
@@ -397,7 +400,7 @@ export default function HomePage() {
       return;
     }
     setVoiceReady(true);
-    startPodcast("full");
+    startPodcast("short");
   }
 
   useEffect(() => {
@@ -516,15 +519,14 @@ export default function HomePage() {
         onPlay={() => {
           if (!podcastRef.current) return;
           setMediaState("playing");
-          if (trackRef.current === "briefing") {
-            setSpeaking(true);
-            setPodcastPhase("speaking");
-          } else {
-            setPodcastPhase("waiting");
-          }
+          setSpeaking(true);
+          setPodcastPhase("speaking");
+        }}
+        onPlaying={() => {
+          if (podcastRef.current) radioErrorsRef.current = 0;
         }}
         onPause={() => {
-          if (podcastRef.current && trackRef.current === "briefing") setSpeaking(false);
+          if (podcastRef.current) setSpeaking(false);
         }}
         style={{ display: "none" }}
       />
@@ -534,6 +536,7 @@ export default function HomePage() {
             <div className="kicker">PEI Cassure M5</div>
             <h1>Agent &amp; Robot Live</h1>
             <p className="muted small">Suivi Roland · heure de La Réunion (UTC+4)</p>
+            <p className="muted small" data-build={APP_BUILD}>{APP_BUILD}</p>
           </div>
           <div className="live" aria-live="polite">
             <span className={stale ? "dot stale" : "dot"} />
@@ -613,8 +616,7 @@ export default function HomePage() {
               <p className="badges" aria-live="polite">
                 <span className="badge ok">
                   {podcastPhase === "speaking" ? "🔊 " : "⏳ "}
-                  Mode podcast actif · fonctionne écran éteint
-                  {podcastPhase === "waiting" ? " · prochain point dans moins d'une minute" : ""}
+                  Radio marché en direct · fonctionne écran éteint
                 </span>
               </p>
             )}
@@ -640,8 +642,8 @@ export default function HomePage() {
           {voiceOn
             ? podcastPhase !== "off"
               ? lang === "rcf"
-                ? "Mode podcast : le robot i cause même si le téléphone lé verrouillé. Après chaque point, i attend environ 45 secondes puis i refait un point court su le bilan, les marchés et la bougie H1. Su l'écran verrouillé, le bouton « suivant » relance un point complet."
-                : "Mode podcast : je parle même si le téléphone est verrouillé. Après chaque point, j'attends environ 45 secondes puis je refais un point court sur le bilan, les marchés et la bougie H1. Sur l'écran verrouillé, le bouton « suivant » relance un point complet."
+                ? "Radio marché en direct : le robot i cause même si le téléphone lé verrouillé. « Activer la voix » i commence par un point court ; « Faire le point vocal » i donne le point complet. Entre deux points, i ena un ti fond sonore doux pendant environ 35 secondes. Su l'écran verrouillé, le bouton « suivant » relance un point complet."
+                : "Radio marché en direct : je parle même si le téléphone est verrouillé. « Activer la voix » commence par un point court ; « Faire le point vocal » donne le point complet. Entre deux points, un fond sonore très doux continue pendant environ 35 secondes. Sur l'écran verrouillé, le bouton « suivant » relance un point complet."
               : lang === "rcf"
               ? "La voix est active : le robot cause en créole 974, lu avec la voix française du téléphone. Toutes les minutes, i fait le point su le bilan et les marchés."
               : "La voix est active : les nouveaux commentaires sont lus en français, et toutes les minutes je fais le point sur le bilan et les marchés."
