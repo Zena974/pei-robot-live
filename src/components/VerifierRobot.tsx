@@ -4,7 +4,7 @@ import { useEffect, useRef } from "react";
 import { alignmentReport, buildDialogueTurns, fmt1, verifierVerdict } from "@/lib/alignment";
 import type { MarketState, TradeRecord } from "@/lib/types";
 
-/** Radio v10 · Dialogue Duo : 2e robot « Vérificateur Alignement » (chien cyber) avec bouche animée synchronisée à sa parole. */
+/** Radio v10 · Dialogue Duo : 2e robot « Vérificateur MACD (12, 26, 9) » (chien cyber) avec bouche animée synchronisée à sa parole. */
 export function VerifierRobot({
   markets,
   trades,
@@ -36,7 +36,7 @@ export function VerifierRobot({
   return (
     <div className={`verifier${speaking ? " is-speaking" : ""} tone-${verdict.tone}`}>
       <div className="verifier-head">
-        <div className={`avatar-figure verifier-figure${speaking ? " is-speaking" : ""}`} role="img" aria-label="2e robot vérificateur alignement">
+        <div className={`avatar-figure verifier-figure${speaking ? " is-speaking" : ""}`} role="img" aria-label="2e robot vérificateur MACD">
           <div className="avatar-ring verifier-ring">
             <video
               ref={videoRef}
@@ -49,7 +49,7 @@ export function VerifierRobot({
               muted
               playsInline
               preload="auto"
-              aria-label="2e Robot · Vérificateur Alignement animé"
+              aria-label="2e Robot · Vérificateur MACD animé"
             />
             <img
               className="avatar-still verifier-still"
@@ -67,10 +67,10 @@ export function VerifierRobot({
         </div>
         <div className="verifier-copy">
           <div className="kicker">
-            2e Robot · Vérificateur Alignement
+            2e Robot · Vérificateur MACD (12, 26, 9)
             {speaking && <span className="speaking-tag">🗣️ En train de parler</span>}
           </div>
-          <p className="muted small">Rôle : confirme au 1er robot quand tout est aligné{accountLabel ? ` · ${accountLabel}` : ""}</p>
+          <p className="muted small">Rôle : confirme au 1er robot le signal MACD (pic/creux + croisement){accountLabel ? ` · ${accountLabel}` : ""}</p>
           <span className={`verifier-pill ${verdict.tone}`} aria-live="polite">{verdict.pill}</span>
           <p className="verifier-msg">{verdict.message}</p>
           {verdict.details.map((d) => (
@@ -81,15 +81,15 @@ export function VerifierRobot({
 
       <div className="verifier-markets" aria-label="Alignement des 4 marchés">
         {report.rows.map((r) => (
-          <div className={`vm ${r.aligned ? "ok" : "wait"}`} key={r.symbol} title={r.known ? `ADX ${fmt1(r.adx)} · +DI ${fmt1(r.plusDi)} · -DI ${fmt1(r.minusDi)}` : "Données pas encore reçues"}>
+          <div className={`vm ${r.aligned ? "ok" : "wait"}`} key={r.symbol} title={r.known ? `${r.side === "VENTE" ? "Pic" : "Creux"} MACD ${fmt1(r.waveExtreme)} · seuil ${r.side === "VENTE" ? "" : "-"}${fmt1(r.threshold)}` : "Données pas encore reçues"}>
             <strong>{r.aligned ? "✅" : "⏳"} {r.symbol}</strong>
             <span>{r.side === "VENTE" ? "Vente" : "Achat"} · {r.known ? `${r.passed}/3` : "—"}</span>
-            <span className="muted">ADX {fmt1(r.adx)}</span>
+            <span className="muted">{r.side === "VENTE" ? "Pic" : "Creux"} {fmt1(r.waveExtreme)}</span>
           </div>
         ))}
         {report.rows.length === 0 && <p className="muted small">Aucun marché reçu pour le moment.</p>}
       </div>
-      <p className="muted small verifier-rules">Règles vérifiées : ADX(14) ≥ 25 · BOOM vente : -DI &gt; +DI et MACD baissier · CRASH achat : +DI &gt; -DI et MACD haussier.</p>
+      <p className="muted small verifier-rules">Vérifications MACD (12, 26, 9) : 1) sens de la vague · 2) BOOM : pic vers le haut au-dessus du seuil (Boom 100 : 101,5 · Boom 200 : 146,1), CRASH : creux vers le bas sous le seuil (Crash 100 : -100,4 · Crash 200 : -120,0) · 3) croisement MACD/Signal (baissier pour vendre BOOM, haussier pour acheter CRASH). Lot 0,01 · TP 200 points · sans SL.</p>
 
       <div className="duo-dialogue" aria-label="Dialogue des 2 robots">
         <div className="duo-dialogue-head">

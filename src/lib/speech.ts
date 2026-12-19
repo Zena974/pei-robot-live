@@ -1,6 +1,6 @@
 import { approachingBreakout, breakoutGap, breakoutTriggered, spokenMarket } from "./strategy";
 import type { AccountBundle, MarketState, TradeRecord, VoiceLine } from "./types";
-import { robotDialogueSpeech } from "./alignment";
+import { marketAlignment, robotDialogueSpeech, stripAdxMentions } from "./alignment";
 
 export type SpeechLang = "fr" | "rcf";
 
@@ -498,7 +498,7 @@ export function buildShortMarketUpdate(account: AccountBundle, lang: SpeechLang)
     const h1bits = known.map(({ m, info }) => h1ShortBit(m, info, lang)).filter((x): x is string => Boolean(x));
     if (h1bits.length > 0) sentences.push(`${rcf ? "Su la bougie H1" : "Sur la bougie H1"} : ${h1bits.join(", ")}.`);
     const indbits = markets.map((m) => macdAdxShortBit(m, lang)).filter((x): x is string => Boolean(x));
-    if (indbits.length > 0) sentences.push(`MACD et ADX : ${indbits.join(", ")}.`);
+    if (indbits.length > 0) sentences.push(`MACD : ${indbits.join(", ")}.`);
   } else if (markets.length > 0) {
     sentences.push(rcf ? "Mi na pas encore assez d'historique pou la tendance des marchés." : "Je n'ai pas encore assez d'historique pour la tendance des marchés.");
   }
@@ -570,71 +570,44 @@ export function buildAllAccountsShortUpdate(accounts: AccountBundle[], lang: Spe
 }
 
 // ---------------------------------------------------------------------------
-// MACD(12,26,9) + ADX(14) M1 : force de tendance (niveau 25), sens +DI/-DI,
-// couleur de l'histogramme, et alignement des conditions d'entrée (lecture seule).
+// Radio v13 : MACD(12,26,9) pur (sans ADX ni DI), lecture seule.
+// BOOM vente : pic MACD vers le haut au-dessus du seuil, puis croisement baissier.
+// CRASH achat : creux MACD vers le bas sous le seuil, puis croisement haussier.
 // ---------------------------------------------------------------------------
-
-type MacdAdxVerdict = "buy" | "sell" | "weak" | "mixed";
-
-function macdAdxVerdict(market: MarketState): MacdAdxVerdict | null {
-  const { adx, plusDi, minusDi, macdHist } = market;
-  if (!isNum(adx) || !isNum(plusDi) || !isNum(minusDi) || !isNum(macdHist)) return null;
-  if (adx < 25) return "weak";
-  if (plusDi > minusDi && macdHist >= 0) return "buy";
-  if (minusDi > plusDi && macdHist < 0) return "sell";
-  return "mixed";
-}
 
 function macdAdxSentence(market: MarketState, lang: SpeechLang): string {
   const rcf = lang === "rcf";
-  const verdict = macdAdxVerdict(market);
-  if (!verdict) return "";
+  const r = marketAlignment(market);
+  if (!r.known) return "";
   const name = spokenMarket(market.symbol);
-  const adx = market.adx as number;
-  const up = (market.plusDi as number) > (market.minusDi as number);
-  const green = (market.macdHist as number) >= 0;
-  const adxTxt = spokenNumber(adx, 1);
-  const force =
-    verdict === "weak"
-      ? rcf
-        ? "l'ADX lé à " + adxTxt + ", sous 25, la tendance lé faible"
-        : "l'ADX est à " + adxTxt + ", sous 25, la tendance est faible"
-      : rcf
-        ? "l'ADX lé à " + adxTxt + ", au-dessus de 25, la tendance lé forte"
-        : "l'ADX est à " + adxTxt + ", au-dessus de 25, la tendance est forte";
-  const dir = up
-    ? rcf
-      ? "la ligne verte plus DI lé au-dessus de la rouge, les acheteurs dominent"
-      : "la ligne verte plus DI est au-dessus de la rouge, les acheteurs dominent"
+  const sell = r.side === "VENTE";
+  const ext = sell ? "pic vers le haut" : "creux vers le bas";
+  const seuil = sell ? spokenNumber(r.threshold, 1) : "moins " + spokenNumber(r.threshold, 1);
+  const action = sell ? (rcf ? "la vant" : "la vente") : rcf ? "l'achat" : "l'achat";
+  const cross = sell ? "croisement baissier" : "croisement haussier";
+  const vague = r.waveOk
+    ? `${ext} à ${spokenNumber(r.waveExtreme ?? 0, 1)}, ${r.extremeOk ? "seuil " + seuil + " atteint" : "seuil " + seuil + " pas encore atteint"}`
+    : sell
+      ? "pas de vague MACD vers le haut pour l'instant"
+      : "pas de vague MACD vers le bas pour l'instant";
+  const crois = r.crossOk ? `${cross} MACD signal fait` : `${cross} MACD signal pas encore fait`;
+  const concl = r.aligned
+    ? `signal MACD prêt pour ${action}`
     : rcf
-      ? "la ligne rouge moins DI lé au-dessus de la verte, les vendeurs dominent"
-      : "la ligne rouge moins DI est au-dessus de la verte, les vendeurs dominent";
-  const histo = green
-    ? rcf
-      ? "l'histogramme MACD lé vert, haussier"
-      : "l'histogramme MACD est vert, haussier"
-    : rcf
-      ? "l'histogramme MACD lé rouge, baissier"
-      : "l'histogramme MACD est rouge, baissier";
-  let concl: string;
-  if (verdict === "weak") concl = rcf ? "tendance trop faible sous 25, mié vaut patienter" : "tendance trop faible sous 25, mieux vaut patienter";
-  else if (verdict === "buy") concl = rcf ? "les conditions MACD et ADX lé alignées à l'achat" : "les conditions MACD et ADX sont alignées à l'achat";
-  else if (verdict === "sell") concl = rcf ? "les conditions MACD et ADX lé alignées à la vente" : "les conditions MACD et ADX sont alignées à la vente";
-  else concl = rcf ? "le MACD et l'ADX i dit pas la même chose, conditions pas alignées, nou attend" : "le MACD et l'ADX ne disent pas la même chose, conditions pas alignées, on attend";
+      ? "pas encore de signal MACD, nou attend"
+      : "pas encore de signal MACD, on attend";
   return rcf
-    ? "Pou le MACD et l'ADX su " + name + ", " + force + ", " + dir + ", et " + histo + ". Conclusion : " + concl + "."
-    : "Côté MACD et ADX sur " + name + ", " + force + ", " + dir + ", et " + histo + ". Conclusion : " + concl + ".";
+    ? `Pou le MACD su ${name}, ${vague}, ${crois}. Conclusion : ${concl}.`
+    : `Côté MACD (12, 26, 9) sur ${name}, ${vague}, ${crois}. Conclusion : ${concl}.`;
 }
 
 function macdAdxShortBit(market: MarketState, lang: SpeechLang): string | null {
-  const rcf = lang === "rcf";
-  const verdict = macdAdxVerdict(market);
-  if (!verdict) return null;
+  const r = marketAlignment(market);
+  if (!r.known) return null;
   const name = spokenMarket(market.symbol);
-  if (verdict === "weak") return name + " ADX sous 25, tendance faible, attendre";
-  if (verdict === "buy") return name + " conditions alignées à l'achat";
-  if (verdict === "sell") return name + " conditions alignées à la vente";
-  return name + " MACD et ADX pas alignés, attendre";
+  const sell = r.side === "VENTE";
+  if (r.aligned) return `${name} signal MACD prêt pour ${sell ? "la vente" : "l'achat"}`;
+  return `${name} ${sell ? "pic" : "creux"} MACD ${spokenNumber(r.waveExtreme ?? 0, 1)}, ${r.passed} vérification${r.passed > 1 ? "s" : ""} MACD sur 3`;
 }
 
 // ---------------------------------------------------------------------------
@@ -793,14 +766,7 @@ function tradeExplainSentences(trade: TradeRecord, lang: SpeechLang, prefix: str
         : " Sur M5, le prix était " + zone + " de la fourchette des 12 bougies, à " + pct + " pour cent.";
     }
     out.push(why);
-    if (isNum(f.adx)) {
-      const adx = spokenNumber(f.adx as number, 1);
-      const pdi = fxNum(f.plusDi);
-      const mdi = fxNum(f.minusDi);
-      out.push(
-        (rcf ? "Le filtre ADX té d'accord : ADX " : "Le filtre ADX était d'accord : ADX ") + adx + ", plus DI " + pdi + ", moins DI " + mdi + ".",
-      );
-    }
+
   } else if (rule === "cassure_v100") {
     const c1 = fxPrice(f.close1);
     const nv = fxPrice(f.niveau);
@@ -816,7 +782,7 @@ function tradeExplainSentences(trade: TradeRecord, lang: SpeechLang, prefix: str
         (score ? ". Score du signal " + score + (rcf ? " su 100" : " sur 100") : "") + ".",
     );
   } else if (rule === "autre_robot") {
-    out.push(ex.why);
+    out.push(stripAdxMentions(ex.why));
   } else {
     out.push(
       rcf

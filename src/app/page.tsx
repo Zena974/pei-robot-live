@@ -9,7 +9,7 @@ import { formatReunion, formatReunionShort, isStale } from "@/lib/time";
 import { LiveMiniChart } from "@/components/LiveMiniChart";
 import { MacdAdxChart } from "@/components/MacdAdxChart";
 import { VerifierRobot } from "@/components/VerifierRobot";
-import { R1_MARK, R2_MARK, splitBySpeaker, stripSpeakerMarks } from "@/lib/alignment";
+import { R1_MARK, R2_MARK, splitBySpeaker, stripAdxMentions, stripSpeakerMarks } from "@/lib/alignment";
 import { RobotMascot, type AvatarMode, type RobotMood } from "@/components/RobotMascot";
 import {
   buildAllAccountsBriefing,
@@ -30,7 +30,7 @@ const ALL = "tous";
 
 type PodcastPhase = "off" | "speaking" | "waiting";
 
-const APP_BUILD = "Radio v12 · MACD Pur";
+const APP_BUILD = "Radio v13 · Duo MACD Pur";
 
 /** Débloque les vidéos de bouche des 2 robots dans le geste tactile mobile (iOS Safari / Android Chrome). */
 function primeSpeakerVideos() {
@@ -997,7 +997,7 @@ export default function HomePage() {
               {trade.entryExplanation && (
                 <span className="explain">
                   <span><b>Comment il a pris le trade :</b> {trade.entryExplanation.how}</span>
-                  <span><b>Pourquoi il a pris le trade :</b> {trade.entryExplanation.why}</span>
+                  <span><b>Pourquoi il a pris le trade :</b> {stripAdxMentions(trade.entryExplanation.why)}</span>
                 </span>
               )}
             </article>
@@ -1084,7 +1084,7 @@ function TradeExplanations({ accounts, marketFilter }: { accounts: AccountBundle
               </strong>
               <span className="small">{formatReunion(t.time)} · lot {formatLot(t.lot)} · entrée {formatPrice(t.entry)}</span>
               <p><b>Comment il a pris le trade :</b> {t.entryExplanation?.how}</p>
-              <p><b>Pourquoi il a pris le trade :</b> {t.entryExplanation?.why}</p>
+              <p><b>Pourquoi il a pris le trade :</b> {stripAdxMentions(t.entryExplanation?.why ?? "")}</p>
             </article>
           ))}
         </div>
@@ -1114,7 +1114,7 @@ function TradeRow({ trade }: { trade: TradeRecord & { accountId: string } }) {
       <tr className="explainrow">
         <td colSpan={12}>
           <b>Comment il a pris le trade :</b> {trade.entryExplanation.how}<br />
-          <b>Pourquoi il a pris le trade :</b> {trade.entryExplanation.why}
+          <b>Pourquoi il a pris le trade :</b> {stripAdxMentions(trade.entryExplanation.why)}
         </td>
       </tr>
     )}
