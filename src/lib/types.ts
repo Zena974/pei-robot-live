@@ -85,7 +85,17 @@ export interface MarketState {
 /** [hist, macd, signal, adx, plusDi, minusDi] */
 export type IndicatorPoint = [number, number, number, number, number, number];
 
+/** Explication « Comment / Pourquoi » calculée par le pont MT5 depuis les journaux Experts (lecture seule). */
+export interface EntryExplanation {
+  strategy: string;
+  source: string;
+  how: string;
+  why: string;
+  facts?: Record<string, unknown>;
+}
+
 export interface TradeRecord {
+  entryExplanation?: EntryExplanation;
   ticket: string;
   time: string;
   market: MarketSymbol;

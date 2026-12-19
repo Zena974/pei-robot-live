@@ -27,7 +27,7 @@ const ALL = "tous";
 
 type PodcastPhase = "off" | "speaking" | "waiting";
 
-const APP_BUILD = "Radio v7 · MACD/ADX";
+const APP_BUILD = "Radio v8 · Explication trades";
 
 /** Flux radio MP3 continu généré par le serveur (comme une radio en direct, continue écran éteint). */
 function radioStreamUrl(account: string, lang: SpeechLang, mode: "full" | "short"): string {
@@ -727,6 +727,10 @@ export default function HomePage() {
 
       <section className="panel">
         <h2>Ordres et trades du robot</h2>
+        <TradeExplanations
+          accounts={selected === ALL ? accounts : current ? [current] : []}
+          marketFilter={marketFilter}
+        />
         <LiveMiniChart
           markets={(selected === ALL ? accounts.find((a) => a.meta.id === "6736239") ?? accounts[0] : current)?.live.markets ?? []}
           trades={(selected === ALL ? accounts.find((a) => a.meta.id === "6736239") ?? accounts[0] : current)?.trades ?? []}
@@ -771,6 +775,12 @@ export default function HomePage() {
               <span>Lot {formatLot(trade.lot)} · entrée {formatPrice(trade.entry)} · SL {formatPrice(trade.sl)} · TP {formatPrice(trade.tp)}</span>
               <span>Ticket {trade.ticket} · PnL {trade.pnl === null ? "en cours" : signedMoney(trade.pnl)}</span>
               <span>Contrôle du point d&apos;entrée : {trade.entryCheck}</span>
+              {trade.entryExplanation && (
+                <span className="explain">
+                  <span><b>Comment il a pris le trade :</b> {trade.entryExplanation.how}</span>
+                  <span><b>Pourquoi il a pris le trade :</b> {trade.entryExplanation.why}</span>
+                </span>
+              )}
             </article>
           ))}
         </div>
@@ -818,8 +828,55 @@ export default function HomePage() {
   );
 }
 
+function explainStatus(trade: TradeRecord): string {
+  if (trade.status === "Ouvert") return "en cours";
+  if (trade.status === "TP") return "fermé au TP";
+  if (trade.status === "SL") return "fermé au SL";
+  return "fermé";
+}
+
+function TradeExplanations({ accounts, marketFilter }: { accounts: AccountBundle[]; marketFilter: string }) {
+  const groups = accounts
+    .map((a) => {
+      const list = (a.trades ?? []).filter((t) => t.entryExplanation && (marketFilter === "Tous" || t.market === marketFilter));
+      const open = list.filter((t) => t.status === "Ouvert").sort((x, y) => y.time.localeCompare(x.time));
+      const closed = list.filter((t) => t.status !== "Ouvert").sort((x, y) => y.time.localeCompare(x.time)).slice(0, 3);
+      return { account: a, trades: [...open, ...closed], openCount: a.live.account?.openPositions ?? open.length };
+    })
+    .filter((g) => g.trades.length > 0 || g.openCount > 0);
+  if (groups.length === 0) return null;
+  return (
+    <div className="explains">
+      <h3>Comment et pourquoi chaque trade a été pris</h3>
+      {groups.map(({ account, trades, openCount }) => (
+        <div key={account.meta.id} className="explaingroup">
+          {accounts.length > 1 && <p className="small"><b>Compte {account.meta.login || account.meta.id}</b></p>}
+          {trades.every((t) => t.status !== "Ouvert") && (
+            <p className="muted small">
+              {openCount > 0
+                ? openCount + " position" + (openCount > 1 ? "s" : "") + " ouverte" + (openCount > 1 ? "s" : "") + " sur ce compte, mais le détail de ces positions n'est pas encore reçu."
+                : "Aucune position ouverte en ce moment : voici les derniers trades fermés. Pour le prochain trade, le robot attend les conditions expliquées dans les marchés plus haut."}
+            </p>
+          )}
+          {trades.map((t) => (
+            <article key={account.meta.id + "-" + t.ticket + "-x"} className={t.status === "Ouvert" ? "explaincard open" : "explaincard"}>
+              <strong>
+                {t.status === "Ouvert" ? "Position ouverte" : "Trade récent"} · {t.market.replace("_", " ")} · {t.side} · {explainStatus(t)}
+              </strong>
+              <span className="small">{formatReunion(t.time)} · lot {formatLot(t.lot)} · entrée {formatPrice(t.entry)}</span>
+              <p><b>Comment il a pris le trade :</b> {t.entryExplanation?.how}</p>
+              <p><b>Pourquoi il a pris le trade :</b> {t.entryExplanation?.why}</p>
+            </article>
+          ))}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function TradeRow({ trade }: { trade: TradeRecord & { accountId: string } }) {
   return (
+    <>
     <tr>
       <td>{formatReunionShort(trade.time)}</td>
       <td>{trade.accountId}</td>
@@ -834,6 +891,15 @@ function TradeRow({ trade }: { trade: TradeRecord & { accountId: string } }) {
       <td>{trade.pnl === null ? "—" : signedMoney(trade.pnl)}</td>
       <td>{trade.entryCheck}</td>
     </tr>
+    {trade.entryExplanation && (
+      <tr className="explainrow">
+        <td colSpan={12}>
+          <b>Comment il a pris le trade :</b> {trade.entryExplanation.how}<br />
+          <b>Pourquoi il a pris le trade :</b> {trade.entryExplanation.why}
+        </td>
+      </tr>
+    )}
+    </>
   );
 }
 

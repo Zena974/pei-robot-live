@@ -453,6 +453,21 @@ function normalizeTrade(raw: Record<string, unknown>): TradeRecord | null {
     close1: raw.close1 === undefined ? undefined : asNumber(raw.close1),
     niveau: raw.niveau === undefined ? undefined : asNumber(raw.niveau),
   };
+  const ex = raw.entryExplanation;
+  if (ex && typeof ex === "object") {
+    const e = ex as Record<string, unknown>;
+    const how = typeof e.how === "string" ? e.how.trim() : "";
+    const why = typeof e.why === "string" ? e.why.trim() : "";
+    if (how || why) {
+      trade.entryExplanation = {
+        strategy: typeof e.strategy === "string" ? e.strategy : "",
+        source: typeof e.source === "string" ? e.source : "",
+        how,
+        why,
+        facts: e.facts && typeof e.facts === "object" ? (e.facts as Record<string, unknown>) : undefined,
+      };
+    }
+  }
   trade.entryCheck = verifyEntry(trade);
   return trade;
 }

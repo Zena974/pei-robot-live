@@ -452,7 +452,7 @@ export function withSharedMarkets(account: AccountBundle, accounts: AccountBundl
 
 export function buildMarketBriefing(account: AccountBundle, lang: SpeechLang): string {
   const rcf = lang === "rcf";
-  const sentences: string[] = [introSentence(lang), bilanSentence(account, lang), historySentence(account, lang)];
+  const sentences: string[] = [introSentence(lang), bilanSentence(account, lang), historySentence(account, lang), ...tradeExplanationSpeech(account, lang, false)];
   const markets = sortedMarkets(account);
   if (markets.length === 0) {
     sentences.push(rcf ? "Mi reçois pas les données des marchés pou ce compte." : "Je ne reçois pas les données des marchés pour ce compte.");
@@ -469,7 +469,7 @@ export function buildMarketBriefing(account: AccountBundle, lang: SpeechLang): s
 
 export function buildShortMarketUpdate(account: AccountBundle, lang: SpeechLang): string {
   const rcf = lang === "rcf";
-  const sentences: string[] = [bilanSentence(account, lang)];
+  const sentences: string[] = [bilanSentence(account, lang), ...tradeExplanationSpeech(account, lang, true)];
   const markets = sortedMarkets(account);
   const known = markets.map((m) => ({ m, info: trendOf(m) })).filter((x) => x.info.trend !== "unknown");
   if (known.length > 0) {
@@ -527,6 +527,7 @@ export function buildAllAccountsBriefing(accounts: AccountBundle[], lang: Speech
     sentences.push(bilanSentence(account, lang));
     sentences.push(historySentence(account, lang));
   }
+  sentences.push(...allAccountsExplanationSpeech(accounts, lang));
   const source = marketSource(accounts);
   if (source) {
     sentences.push(rcf ? "Maintenant, les marchés." : "Maintenant, les marchés.");
@@ -719,4 +720,132 @@ function h1ShortBit(market: MarketState, info: TrendInfo, lang: SpeechLang): str
     s += rcf ? ", contre le court terme" : ", contre le court terme";
   }
   return s;
+}
+
+// ---------------------------------------------------------------------------
+// Radio v8 : « Comment / Pourquoi » le robot a pris chaque trade.
+// Les faits viennent de entryExplanation (journaux Experts MT5, lecture seule).
+// ---------------------------------------------------------------------------
+
+function fxNum(v: unknown, d = 1): string | null {
+  return isNum(v) ? spokenNumber(v, d) : null;
+}
+
+function fxPrice(v: unknown): string | null {
+  return isNum(v) && v > 0 ? spokenPrice(v) : null;
+}
+
+function tradeExplainSentences(trade: TradeRecord, lang: SpeechLang, prefix: string): string[] {
+  const ex = trade.entryExplanation;
+  if (!ex) return [];
+  const rcf = lang === "rcf";
+  const f = (ex.facts ?? {}) as Record<string, unknown>;
+  const rule = typeof f.rule === "string" ? f.rule : "";
+  const robot = typeof f.robot === "string" ? f.robot : "";
+  const name = spokenMarket(trade.market);
+  const side = trade.side === "VENTE" ? "une vente" : "un achat";
+  const sell = trade.side === "VENTE";
+  const lot = spokenNumber(trade.lot, 2);
+  const entry = spokenPrice(trade.entry);
+  const when = spokenTime(trade.time);
+  const robotTxt = robot ? robot.replace(/_/g, " ") : "";
+  let how: string;
+  if (robotTxt) {
+    how = rcf
+      ? prefix + " le robot " + robotTxt + " la fé " + side + " de " + lot + " lot su " + name
+      : prefix + " le robot " + robotTxt + " a fait " + side + " de " + lot + " lot sur " + name;
+  } else {
+    how = rcf
+      ? prefix + " " + side + " de " + lot + " lot su " + name + ", robot pas retrouvé dan le journal"
+      : prefix + " " + side + " de " + lot + " lot sur " + name + ", robot non retrouvé dans le journal";
+  }
+  how += (when ? " à " + when : "") + ", prix " + entry + ".";
+  const out: string[] = [how];
+  if (rule === "cassure_v101") {
+    const peak = fxNum(f.peak);
+    const seuil = fxNum(f.seuil);
+    let why = "Pourquoi : le MACD M1 " + (rcf ? "la croisé" : "a croisé") + " juste après un pic";
+    if (peak) why += ", la vague " + (rcf ? "té monté" : "était montée") + " à " + peak;
+    if (seuil) why += ", au-dessus du seuil " + seuil;
+    why += ".";
+    if (isNum(f.m5pos)) {
+      const pct = Math.round((f.m5pos as number) * 100);
+      const zone = pct >= 67 ? "en haut" : pct <= 33 ? "en bas" : "au milieu";
+      why += rcf
+        ? " Su M5, le prix té " + zone + " de la fourchette des 12 bougies, à " + pct + " pour cent."
+        : " Sur M5, le prix était " + zone + " de la fourchette des 12 bougies, à " + pct + " pour cent.";
+    }
+    out.push(why);
+    if (isNum(f.adx)) {
+      const adx = spokenNumber(f.adx as number, 1);
+      const pdi = fxNum(f.plusDi);
+      const mdi = fxNum(f.minusDi);
+      out.push(
+        (rcf ? "Le filtre ADX té d'accord : ADX " : "Le filtre ADX était d'accord : ADX ") + adx + ", plus DI " + pdi + ", moins DI " + mdi + ".",
+      );
+    }
+  } else if (rule === "cassure_v100") {
+    const c1 = fxPrice(f.close1);
+    const nv = fxPrice(f.niveau);
+    out.push(
+      "Pourquoi : cassure M5, la bougie M5 d'avant " + (rcf ? "la clôturé" : "a clôturé") + " à " + c1 + ", " +
+        (sell ? "sous le" : "au-dessus du") + " niveau " + nv + ".",
+    );
+  } else if (rule === "bc") {
+    const peak = isNum(f.peak) ? spokenNumber(Math.abs(f.peak as number), 1) : null;
+    const score = isNum(f.score) ? String(f.score) : null;
+    out.push(
+      "Pourquoi : le MACD M1 " + (rcf ? "la croisé" : "a croisé") + " juste après un pic de sa vague" + (peak ? ", pic à " + peak : "") +
+        (score ? ". Score du signal " + score + (rcf ? " su 100" : " sur 100") : "") + ".",
+    );
+  } else if (rule === "autre_robot") {
+    out.push(ex.why);
+  } else {
+    out.push(
+      rcf
+        ? "Pourquoi : aucune ligne de robot dan le journal Experts pou ce trade, donc trade manuel ou ancien trade. Seul le sens, le lot et le prix lé vérifiés."
+        : "Pourquoi : aucune ligne de robot dans le journal Experts pour ce trade, donc trade manuel ou ancien trade. Seuls le sens, le lot et le prix sont vérifiés.",
+    );
+  }
+  return out;
+}
+
+function tradeExplanationSpeech(account: AccountBundle, lang: SpeechLang, short: boolean): string[] {
+  const rcf = lang === "rcf";
+  const trades = (account.trades ?? []).filter((t) => t.entryExplanation);
+  if (trades.length === 0) return [];
+  const open = trades.filter((t) => t.status === "Ouvert").sort((a, b) => b.time.localeCompare(a.time));
+  const closed = trades.filter((t) => t.status !== "Ouvert").sort((a, b) => b.time.localeCompare(a.time));
+  const out: string[] = [];
+  if (open.length > 0) {
+    const list = short ? open.slice(0, 1) : open.slice(0, 2);
+    list.forEach((t, i) => {
+      const prefix = i === 0 ? (rcf ? "Pou la position ouverte," : "Pour la position ouverte,") : "Autre position ouverte,";
+      out.push(...tradeExplainSentences(t, lang, prefix));
+    });
+    if (!short && closed.length > 0) {
+      out.push(...tradeExplainSentences(closed[0], lang, rcf ? "Pou le dernier trade fermé," : "Pour le dernier trade fermé,"));
+    }
+  } else if (closed.length > 0) {
+    out.push(...tradeExplainSentences(closed[0], lang, rcf ? "Pas de position ouverte là. Pou le dernier trade fermé," : "Pas de position ouverte en ce moment. Pour le dernier trade fermé,"));
+  }
+  return out;
+}
+
+function allAccountsExplanationSpeech(accounts: AccountBundle[], lang: SpeechLang): string[] {
+  const rcf = lang === "rcf";
+  const out: string[] = [];
+  for (const account of accounts) {
+    const trades = (account.trades ?? []).filter((t) => t.entryExplanation);
+    const open = trades.filter((t) => t.status === "Ouvert").sort((a, b) => b.time.localeCompare(a.time));
+    const pick = open[0] ?? (account.meta.id === "6736239" ? trades.filter((t) => t.status !== "Ouvert").sort((a, b) => b.time.localeCompare(a.time))[0] : undefined);
+    if (!pick) continue;
+    const who = accountName(account, lang);
+    const prefix =
+      pick.status === "Ouvert"
+        ? (rcf ? "Su " : "Sur ") + who + (rcf ? ", pou la position ouverte," : ", pour la position ouverte,")
+        : (rcf ? "Su " : "Sur ") + who + (rcf ? ", pas de position ouverte, pou le dernier trade fermé," : ", pas de position ouverte, pour le dernier trade fermé,");
+    out.push(...tradeExplainSentences(pick, lang, prefix));
+  }
+  return out;
 }
