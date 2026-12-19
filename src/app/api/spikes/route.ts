@@ -14,6 +14,15 @@ export async function GET() {
       accountId: ACCOUNT,
       updatedAt: bundle?.live.updatedAt ?? null,
       stale: data.stale,
+      account: bundle?.live.account
+        ? {
+            balance: bundle.live.account.balance,
+            equity: bundle.live.account.equity,
+            floating: bundle.live.account.floating,
+            currency: bundle.live.account.currency,
+            openPositions: bundle.live.account.openPositions,
+          }
+        : null,
       spike_counters: bundle?.live.spike_counters ?? null,
     });
   } catch (error) {

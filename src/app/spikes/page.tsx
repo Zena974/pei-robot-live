@@ -22,6 +22,15 @@ type SpikeMarket = {
   connecte?: number | string;
   fichier_maj?: string;
   erreur?: string;
+  trading_enabled?: number | string | boolean;
+};
+
+type AccountSnap = {
+  balance?: number | string | null;
+  equity?: number | string | null;
+  floating?: number | string | null;
+  currency?: string | null;
+  openPositions?: number | string | null;
 };
 
 const ORDER = ["BOOM_100", "BOOM_200", "CRASH_100", "CRASH_200"] as const;
@@ -93,6 +102,7 @@ export default function SpikesPage() {
   const [updatedAt, setUpdatedAt] = useState<string | null>(null);
   const [readAt, setReadAt] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [account, setAccount] = useState<AccountSnap | null>(null);
   const [, setTick] = useState(0);
 
   const load = useCallback(async () => {
@@ -102,10 +112,12 @@ export default function SpikesPage() {
       const data = (await res.json()) as {
         updatedAt: string | null;
         spike_counters: { markets?: SpikeMarket[]; lu_a?: string } | null;
+        account?: AccountSnap | null;
       };
       setMarkets(data.spike_counters?.markets ?? []);
       setReadAt(data.spike_counters?.lu_a ?? null);
       setUpdatedAt(data.updatedAt);
+      setAccount(data.account ?? null);
       setError(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Erreur de lecture");
@@ -154,6 +166,28 @@ export default function SpikesPage() {
           {updatedAt && <span className="badge">Dernier relevé {new Date(updatedAt).toLocaleTimeString("fr-FR", { timeZone: "Indian/Reunion" })}</span>}
           {readAt && <span className="badge">Lu par le pont à {readAt.slice(11, 19)}</span>}
         </div>
+        {(() => {
+          const bal = num(account?.balance);
+          const flo = num(account?.floating);
+          if (bal === null) return null;
+          const cur = account?.currency === "USD" || !account?.currency ? "$" : String(account.currency);
+          const fmt = (v: number) => v.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+          const sgn = (v: number) => (v > 0 ? "+" : v < 0 ? "−" : "") + fmt(Math.abs(v));
+          return (
+            <div
+              className="spike-solde"
+              title="Solde et flottant du compte 6736239 entier (tous les robots du compte, pas seulement le robot spike)"
+            >
+              <span className="muted">Compte 6736239</span>
+              <strong>Solde {fmt(bal)} {cur}</strong>
+              {flo !== null && (
+                <span className={"spike-flo " + (flo > 0 ? "pos" : flo < 0 ? "neg" : "zero")}>
+                  flottant {sgn(flo)} {cur}
+                </span>
+              )}
+            </div>
+          );
+        })()}
         {error && <p className="erreur">Lecture impossible : {error}</p>}
       </header>
 
@@ -170,12 +204,21 @@ export default function SpikesPage() {
           const remaining = count === null ? null : Math.max(0, target - count);
           const taken = live && (m?.trade_taken_today === true || Number(m?.trade_taken_today) === 1);
           const boom = sym.startsWith("BOOM");
+          const tradingOn = live && (String(m?.trading_enabled) === "1" || (m?.trading_enabled as unknown) === true);
           return (
             <article key={sym} className={"spike-card " + (boom ? "boom" : "crash")}>
               <header>
                 <h2>{sym.replace("_", " ")}</h2>
+                <span className="spike-head-badges">
+                <span
+                  className={"badge spike-trading " + (tradingOn ? "on" : "off")}
+                  title="Mode trading du robot spike sur ce marché"
+                >
+                  {tradingOn ? "● Trading actif" : "Affichage seul"}
+                </span>
                 <span className={taken ? "badge ok" : live ? "badge" : "badge warn"}>
                   {taken ? "Trade du jour déclenché" : live ? "En comptage" : "En attente du robot"}
+                </span>
                 </span>
               </header>
               <div className="spike-big">

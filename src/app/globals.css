@@ -548,3 +548,14 @@ a.chip { text-decoration: none; display: inline-flex; align-items: center; }
 .spike-last { display: inline-flex; align-items: center; justify-content: flex-end; gap: 6px; flex-wrap: wrap; }
 .spike-chrono { display: inline-block; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11px; line-height: 1.4; padding: 0 6px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .spike-chrono.over14 { color: var(--green); border-color: color-mix(in srgb, var(--green) 45%, transparent); background: color-mix(in srgb, var(--green) 10%, transparent); }
+
+/* /spikes : badge mode trading du robot spike + petit compteur solde du compte */
+.spike-head-badges { display: inline-flex; align-items: center; justify-content: flex-end; gap: 6px; flex-wrap: wrap; }
+.badge.spike-trading { font-size: 11px; padding: 2px 8px; line-height: 1.5; white-space: nowrap; }
+.badge.spike-trading.on { border-color: #1f6b48; background: var(--green-dim); color: var(--green); font-weight: 600; }
+.badge.spike-trading.off { color: var(--muted); }
+.spike-solde { display: inline-flex; align-items: baseline; gap: 8px; flex-wrap: wrap; margin-top: 8px; padding: 3px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel-2); font-size: 12px; font-variant-numeric: tabular-nums; }
+.spike-solde strong { font-size: 13px; }
+.spike-solde .spike-flo.pos { color: var(--green); }
+.spike-solde .spike-flo.neg { color: #ffb2a3; }
+.spike-solde .spike-flo.zero { color: var(--muted); }
