@@ -3,7 +3,8 @@
 // publies par le robot spike (PEI_SpikeCounter) et montre, pour chaque marche, si tout est OK
 // pour qu'un trade rentre, selon les regles actuelles :
 // - spike compte seulement sur bougie M5 fermee (Roland 20/12 18:56)
-// - entree juste apres la cloture de cette bougie M5, sans attente de bougies supplementaires
+// - apres la cloture du spike, attente que la bougie M5 suivante revienne clairement depuis son extreme, avant sa cloture (test bougie claire, Roland 20/12 20:07)
+// - filtre d'entree : strictement plus de 265 pts sur BOOM_100 et CRASH_100, strictement plus de 360 pts sur BOOM_200 et CRASH_200 (Roland 20/12 19:02)
 // - ecart d'au moins 2 bougies entre spikes
 // - seuil 100 points
 // - apres un spike de reference, 14 minutes d'attente ; un spike dans la fenetre n'entre pas et ne relance pas le compteur
@@ -154,12 +155,12 @@ export function validateMarket(sym: string, m: DalilaMarket | undefined, nowMs: 
   let delayText: string;
   if (pending > 0) {
     delayState = after !== null && after >= delay ? "ok" : "wait";
-    delayText = delay === 0 ? "bougie M5 du spike fermée, entrée juste après" : (after ?? 0) + " / " + delay + " bougies fermées après le spike";
+    delayText = delay === 0 ? "bougie M5 du spike fermée, attente du retour clair de la bougie M5 suivante" : (after ?? 0) + " / " + delay + " bougies fermées après le spike";
   } else {
     delayState = "na";
     delayText = "aucun spike en attente d'entrée";
   }
-  checks.push({ label: delay === 0 ? "Entrée juste après la clôture de la bougie M5" : delay + " bougies fermées après le spike", state: delayState, text: delayText });
+  checks.push({ label: delay === 0 ? "Retour clair de la bougie M5 suivante, avant sa clôture" : delay + " bougies fermées après le spike", state: delayState, text: delayText });
 
   // Fenetre de 14 minutes apres le spike de reference
   const win = num(m.after_spike_delay_min) ?? RULE_WINDOW_MIN;
@@ -201,7 +202,7 @@ export function validateMarket(sym: string, m: DalilaMarket | undefined, nowMs: 
       why = delay === 0 ? "il ne rentrera pas" : "il attend " + delay + " bougies fermées mais ne rentrera pas";
     } else if (after !== null && after < delay) {
       tone = "wait";
-      title = delay === 0 ? "En attente : entrée juste après la clôture M5" : "En attente : " + after + " / " + delay + " bougies fermées";
+      title = delay === 0 ? "En attente : retour clair de la bougie M5 suivante" : "En attente : " + after + " / " + delay + " bougies fermées";
     } else {
       tone = "wait";
       title = "Spike en attente de vérification";
@@ -569,7 +570,7 @@ export default function DalilaPanel({
         })}
       </div>
       <p className="muted small">
-        La validation de Dalila se fait dans le robot spike, juste avant l'envoi de l'ordre : si elle bloque, aucun ordre n'est envoyé ; si elle valide, le robot spike envoie un seul ordre. Cette page affiche seulement : elle ne passe aucun ordre et ne change aucun réglage. Règles suivies : spike compté sur bougie M5 fermée, entrée juste après cette clôture M5 (plus d'attente de bougies après la clôture), écart d'au moins 2 bougies M5, seuil 100 points, 14 minutes après le spike de référence (un spike dans la fenêtre n'entre pas et ne relance pas le compteur), vente sur Boom, achat sur Crash.
+        La validation de Dalila se fait dans le robot spike, juste avant l'envoi de l'ordre : si elle bloque, aucun ordre n'est envoyé ; si elle valide, le robot spike envoie un seul ordre. Cette page affiche seulement : elle ne passe aucun ordre et ne change aucun réglage. Règles suivies : spike compté sur bougie M5 fermée, puis attente que la bougie M5 suivante revienne clairement depuis son extrême, avant sa clôture. Pour une vente Boom, cette bougie doit d'abord monter au-dessus de son ouverture, puis le prix doit repasser sous cette ouverture. Pour un achat Crash, elle doit d'abord descendre sous son ouverture, puis le prix doit repasser au-dessus. Un petit passage de l'ouverture sans ce mouvement préalable ne suffit pas. Écart d'au moins 2 bougies M5, seuil 100 points, filtre d'entrée strictement au-dessus de 265 points sur BOOM 100 et CRASH 100 et strictement au-dessus de 360 points sur BOOM 200 et CRASH 200, 14 minutes après le spike de référence (un spike dans la fenêtre n'entre pas et ne relance pas le compteur), vente sur Boom, achat sur Crash.
         Graphiques : bougies M5 reconstruites à partir des prix relevés par le pont environ toutes les 9 secondes (environ 20 dernières minutes) ; un spike très bref peut y être plus petit qu'en réel.
       </p>
     </section>
