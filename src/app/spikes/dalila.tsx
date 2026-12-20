@@ -2,8 +2,8 @@
 // Dalila ne passe aucun ordre et ne modifie aucun reglage : elle lit les champs de statut
 // publies par le robot spike (PEI_SpikeCounter) et montre, pour chaque marche, si tout est OK
 // pour qu'un trade rentre, selon les regles actuelles :
-// - spike compte seulement sur bougie M1 cloturee
-// - puis 3 bougies M1 cloturees de plus avant l'entree
+// - spike compte seulement sur bougie M5 fermee (Roland 20/12 18:56)
+// - entree juste apres la cloture de cette bougie M5, sans attente de bougies supplementaires
 // - ecart d'au moins 2 bougies entre spikes
 // - seuil 100 points
 // - apres un spike de reference, 14 minutes d'attente ; un spike dans la fenetre n'entre pas et ne relance pas le compteur
@@ -44,7 +44,7 @@ export type PriceSamples = Record<string, PriceSample[]>;
 export const DALILA_MARKETS = ["BOOM_100", "BOOM_200", "CRASH_100", "CRASH_200"] as const;
 
 const RULE_MIN_PTS = 100;
-const RULE_DELAY_CANDLES = 3;
+const RULE_DELAY_CANDLES = 0;
 const RULE_GAP = 2;
 const RULE_WINDOW_MIN = 14;
 
@@ -125,7 +125,7 @@ export function validateMarket(sym: string, m: DalilaMarket | undefined, nowMs: 
   const lastTime = m.last_spike_time_reu && m.last_spike_time_reu !== "0" ? m.last_spike_time_reu : null;
   const ptsOk = lastPts !== null && lastPts >= minPts;
   checks.push({
-    label: "Spike ≥ " + minPts + " pts, bougie M1 fermée",
+    label: "Spike ≥ " + minPts + " pts, bougie M5 fermée",
     state: lastPts === null ? "na" : ptsOk ? "ok" : "ko",
     text: lastPts === null ? "aucun spike" : "dernier spike " + lastPts + " pts" + (lastTime ? " à " + lastTime : ""),
   });
@@ -144,22 +144,22 @@ export function validateMarket(sym: string, m: DalilaMarket | undefined, nowMs: 
   // Ecart d'au moins 2 bougies : le robot ecrit lui-meme le refus "< 2"
   const gapRefused = /bougies du precedent \(<\s*(\d+)\)/.exec(act);
   checks.push({
-    label: "Écart ≥ " + minGap + " bougies",
+    label: "Écart ≥ " + minGap + " bougies M5",
     state: gapRefused || pendingGapKo ? "ko" : "ok",
     text: pendingGapKo ? "spike en attente à " + gapPend![1] + " bougie(s) du précédent" : gapRefused ? "dernier spike trop proche du précédent" : "pas de refus d'écart",
   });
 
-  // 3 bougies M1 fermees apres la bougie du spike
+  // Entree juste apres la cloture de la bougie M5 du spike (delay = 0) ; si un delai en bougies etait regle, on l'affiche
   let delayState: Check["state"];
   let delayText: string;
   if (pending > 0) {
     delayState = after !== null && after >= delay ? "ok" : "wait";
-    delayText = (after ?? 0) + " / " + delay + " bougies fermées après le spike";
+    delayText = delay === 0 ? "bougie M5 du spike fermée, entrée juste après" : (after ?? 0) + " / " + delay + " bougies fermées après le spike";
   } else {
     delayState = "na";
     delayText = "aucun spike en attente d'entrée";
   }
-  checks.push({ label: delay + " bougies fermées après le spike", state: delayState, text: delayText });
+  checks.push({ label: delay === 0 ? "Entrée juste après la clôture de la bougie M5" : delay + " bougies fermées après le spike", state: delayState, text: delayText });
 
   // Fenetre de 14 minutes apres le spike de reference
   const win = num(m.after_spike_delay_min) ?? RULE_WINDOW_MIN;
@@ -194,14 +194,14 @@ export function validateMarket(sym: string, m: DalilaMarket | undefined, nowMs: 
     if (pendingGapKo) {
       tone = "block";
       title = "Bloqué : écart de moins de " + minGap + " bougies";
-      why = "il attend " + delay + " bougies fermées mais ne rentrera pas";
+      why = delay === 0 ? "il ne rentrera pas" : "il attend " + delay + " bougies fermées mais ne rentrera pas";
     } else if (blocked14) {
       tone = "block";
       title = "Bloqué : spike dans les " + win + " min après la référence";
-      why = "il attend " + delay + " bougies fermées mais ne rentrera pas";
+      why = delay === 0 ? "il ne rentrera pas" : "il attend " + delay + " bougies fermées mais ne rentrera pas";
     } else if (after !== null && after < delay) {
       tone = "wait";
-      title = "En attente : " + after + " / " + delay + " bougies fermées";
+      title = delay === 0 ? "En attente : entrée juste après la clôture M5" : "En attente : " + after + " / " + delay + " bougies fermées";
     } else {
       tone = "wait";
       title = "Spike en attente de vérification";
@@ -242,6 +242,8 @@ export function validateMarket(sym: string, m: DalilaMarket | undefined, nowMs: 
   };
 }
 
+// CDC-186 : graphiques en bougies M5 (Roland 20/12 18:59)
+const BAR_MS = 5 * 60000;
 type Candle = { minute: number; o: number; h: number; l: number; c: number };
 
 export function toCandles(samples: PriceSample[] | undefined): Candle[] {
@@ -250,7 +252,7 @@ export function toCandles(samples: PriceSample[] | undefined): Candle[] {
     const ms = Date.parse(s.t);
     const bid = Number(s.bid);
     if (!Number.isFinite(ms) || !(bid > 0)) continue;
-    const minute = Math.floor(ms / 60000) * 60000;
+    const minute = Math.floor(ms / BAR_MS) * BAR_MS;
     const c = map.get(minute);
     if (!c) map.set(minute, { minute, o: bid, h: bid, l: bid, c: bid });
     else {
@@ -286,16 +288,16 @@ export function MiniCandles({
   }
   const first = candles[0].minute;
   const last = candles[candles.length - 1].minute;
-  const slots = Math.max(1, Math.round((last - first) / 60000) + 1);
-  const shown = Math.max(slots, 20);
-  const start = last - (shown - 1) * 60000;
+  const slots = Math.max(1, Math.round((last - first) / BAR_MS) + 1);
+  const shown = Math.max(slots, 4);
+  const start = last - (shown - 1) * BAR_MS;
   const lo = Math.min(...candles.map((c) => c.l));
   const hi = Math.max(...candles.map((c) => c.h));
   const span = Math.max(hi - lo, 1);
   const y = (p: number) => padT + (1 - (p - lo) / span) * (H - padT - padB);
   const cw = (W - padL - padR) / shown;
-  const x = (minute: number) => padL + ((minute - start) / 60000) * cw + cw / 2;
-  const curMinute = Math.floor(nowMs / 60000) * 60000;
+  const x = (minute: number) => padL + ((minute - start) / BAR_MS) * cw + cw / 2;
+  const curMinute = Math.floor(nowMs / BAR_MS) * BAR_MS;
   const stale = nowMs - (Date.parse(samples![samples!.length - 1].t) || 0) > 3 * 60000;
   const byMin = new Map(candles.map((c) => [c.minute, c]));
   const spikeMarks: { minute: number; pts: number }[] = [];
@@ -304,22 +306,21 @@ export function MiniCandles({
     const pts = boom ? c.h - c.o : c.o - c.l;
     if (pts >= RULE_MIN_PTS) spikeMarks.push({ minute: c.minute, pts });
   }
-  const lastSpikeMin = lastSpikeBarMs !== null ? Math.floor(lastSpikeBarMs / 60000) * 60000 : null;
+  const lastSpikeMin = lastSpikeBarMs !== null ? Math.floor(lastSpikeBarMs / BAR_MS) * BAR_MS : null;
   return (
     <div className="dalila-chart">
-      <svg viewBox={"0 0 " + W + " " + H} role="img" aria-label={"Bougies M1 " + label(sym)}>
-        {Array.from({ length: shown }, (_, i) => start + i * 60000)
-          .filter((mn) => new Date(mn + 4 * 3600000).getUTCMinutes() % 5 === 0)
+      <svg viewBox={"0 0 " + W + " " + H} role="img" aria-label={"Bougies M5 " + label(sym)}>
+        {Array.from({ length: shown }, (_, i) => start + i * BAR_MS)
           .map((mn) => (
             <g key={mn}>
               <line x1={x(mn)} x2={x(mn)} y1={padT} y2={H - padB} className="dalila-grid" />
               <text x={x(mn)} y={H - 4} className="dalila-axis" textAnchor="middle">{hm(mn)}</text>
             </g>
           ))}
-        {Array.from({ length: shown }, (_, i) => start + i * 60000).map((mn, i) => {
+        {Array.from({ length: shown }, (_, i) => start + i * BAR_MS).map((mn, i) => {
           const c = byMin.get(mn);
           if (!c) {
-            const prev = byMin.get(mn - 60000);
+            const prev = byMin.get(mn - BAR_MS);
             return prev ? null : <rect key={"g" + i} x={x(mn) - cw / 2} y={padT} width={cw} height={H - padT - padB} className="dalila-gap" />;
           }
           const up = c.c >= c.o;
@@ -568,8 +569,8 @@ export default function DalilaPanel({
         })}
       </div>
       <p className="muted small">
-        La validation de Dalila se fait dans le robot spike, juste avant l'envoi de l'ordre : si elle bloque, aucun ordre n'est envoyé ; si elle valide, le robot spike envoie un seul ordre. Cette page affiche seulement : elle ne passe aucun ordre et ne change aucun réglage. Règles suivies : spike compté sur bougie M1 fermée, puis 3 bougies M1 fermées avant l'entrée, écart d'au moins 2 bougies, seuil 100 points, 14 minutes après le spike de référence (un spike dans la fenêtre n'entre pas et ne relance pas le compteur), vente sur Boom, achat sur Crash.
-        Graphiques : bougies M1 reconstruites à partir des prix relevés par le pont environ toutes les 9 secondes (environ 20 dernières minutes) ; un spike très bref peut y être plus petit qu'en réel.
+        La validation de Dalila se fait dans le robot spike, juste avant l'envoi de l'ordre : si elle bloque, aucun ordre n'est envoyé ; si elle valide, le robot spike envoie un seul ordre. Cette page affiche seulement : elle ne passe aucun ordre et ne change aucun réglage. Règles suivies : spike compté sur bougie M5 fermée, entrée juste après cette clôture M5 (plus d'attente de bougies après la clôture), écart d'au moins 2 bougies M5, seuil 100 points, 14 minutes après le spike de référence (un spike dans la fenêtre n'entre pas et ne relance pas le compteur), vente sur Boom, achat sur Crash.
+        Graphiques : bougies M5 reconstruites à partir des prix relevés par le pont environ toutes les 9 secondes (environ 20 dernières minutes) ; un spike très bref peut y être plus petit qu'en réel.
       </p>
     </section>
   );
