@@ -568,3 +568,70 @@ a.chip { text-decoration: none; display: inline-flex; align-items: center; }
 
 /* CDC-171 : etiquette "En pause" du compte 6736239 sur /spikes (affichage seulement) */
 .spike-pause-tag { color: var(--amber); font-weight: 600; }
+
+/* CDC-182 : Dalila, robot de validation visuel du compteur de spikes (affichage seulement) */
+.dalila { margin: 12px 0 14px; padding: 12px; border: 1px solid var(--line); border-radius: 16px; background: var(--panel); display: grid; gap: 12px; }
+.dalila-top { display: grid; grid-template-columns: 104px 1fr; gap: 12px; align-items: start; }
+.dalila-head { width: 104px; height: 104px; }
+.dalila-head .antenna { stroke: #8aa0c8; stroke-width: 3; }
+.dalila-head .antenna-tip { fill: var(--amber); animation: dalila-tip 1.6s ease-in-out infinite; }
+.dalila-head .ear { fill: #3b4a6b; }
+.dalila-head .skull { fill: #dfe7f5; stroke: #8aa0c8; stroke-width: 2; }
+.dalila-head .visor { fill: #0d1730; }
+.dalila-head .eye { fill: #5fe3ff; }
+.dalila-head .pupil { fill: #06203a; }
+.dalila-head .mouth { fill: #3b4a6b; }
+.dalila-head .cheek { fill: #ff9bb3; opacity: 0.8; }
+.dalila-head .dalila-name { font-size: 11px; font-weight: 700; fill: var(--muted); }
+.dalila-head.tone-ok .eye { fill: #4ade80; }
+.dalila-head.tone-ok .mouth { fill: #1f6b48; }
+.dalila-head.tone-wait .eye { fill: #fbbf24; }
+.dalila-head.tone-block .eye { fill: #fb7185; }
+.dalila-head .eyes { transition: transform 0.8s ease-in-out; }
+.dalila-head .eye-scan { animation: dalila-scan 5s ease-in-out infinite; }
+.dalila-head .eye-blink { transform-box: fill-box; transform-origin: center; animation: dalila-blink 4.2s infinite; }
+@keyframes dalila-scan { 0%, 100% { transform: translateX(-4px); } 25% { transform: translate(3px, -2px); } 50% { transform: translateX(4px); } 75% { transform: translate(-2px, 2px); } }
+@keyframes dalila-blink { 0%, 93%, 100% { transform: scaleY(1); } 96% { transform: scaleY(0.1); } }
+@keyframes dalila-tip { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) { .dalila-head .eye-scan, .dalila-head .eye-blink, .dalila-head .antenna-tip { animation: none; } }
+.dalila-info { display: grid; gap: 8px; min-width: 0; }
+.dalila-title strong { font-size: 18px; }
+.dalila-verdicts { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.dalila-verdicts li { display: flex; gap: 8px; align-items: baseline; font-size: 13px; padding: 3px 8px; border-radius: 8px; border: 1px solid transparent; }
+.dalila-verdicts li.focus { border-color: var(--line); background: var(--panel-2); }
+.dalila-verdicts .sym { min-width: 78px; font-weight: 600; }
+.tone-ok .verdict, .dalila-badge.tone-ok { color: var(--green); }
+.tone-wait .verdict, .dalila-badge.tone-wait { color: var(--amber); }
+.tone-block .verdict, .dalila-badge.tone-block { color: #ffb2a3; }
+.tone-watch .verdict, .dalila-badge.tone-watch { color: #9cc4ff; }
+.tone-off .verdict, .dalila-badge.tone-off { color: var(--muted); }
+.dalila-voice { display: flex; flex-wrap: wrap; gap: 6px; }
+.dalila-said { margin: 0; }
+.dalila-charts { display: grid; gap: 10px; grid-template-columns: 1fr; }
+@media (min-width: 760px) { .dalila-charts { grid-template-columns: 1fr 1fr; } }
+.dalila-market { border: 1px solid var(--line); border-radius: 12px; padding: 8px; background: var(--panel-2); display: grid; gap: 6px; }
+.dalila-market.boom { border-left: 3px solid var(--red); }
+.dalila-market.crash { border-left: 3px solid var(--green); }
+.dalila-market header { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.dalila-badge { font-size: 12px; font-weight: 600; }
+.dalila-chart svg { width: 100%; height: auto; display: block; background: var(--bg-2); border-radius: 8px; }
+.dalila-chart.empty { padding: 18px 8px; text-align: center; }
+.dalila-chart .wick { stroke-width: 1; }
+.dalila-chart .up .body, .dalila-chart .up .wick { fill: #26a69a; stroke: #26a69a; }
+.dalila-chart .down .body, .dalila-chart .down .wick { fill: #ef5350; stroke: #ef5350; }
+.dalila-chart .forming { opacity: 0.6; }
+.dalila-chart .dalila-grid { stroke: var(--line); stroke-width: 0.5; stroke-dasharray: 2 3; }
+.dalila-chart .dalila-axis { font-size: 7px; fill: var(--muted); }
+.dalila-chart .dalila-gap { fill: color-mix(in srgb, var(--muted) 8%, transparent); }
+.dalila-chart .dalila-spike { fill: #fde047; stroke: #a16207; stroke-width: 0.5; }
+.dalila-chart .dalila-lastspike { stroke: #c084fc; stroke-width: 1; stroke-dasharray: 2 2; }
+.dalila-chart-legend { font-size: 10px; }
+.dalila-checks { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; font-size: 12px; }
+.dalila-checks li { display: grid; grid-template-columns: 14px minmax(110px, auto) 1fr; gap: 6px; }
+.dalila-checks .lbl { color: var(--muted); }
+.dalila-checks .txt { text-align: right; }
+.dalila-checks .chk-ok .ico { color: var(--green); }
+.dalila-checks .chk-ko .ico { color: #ffb2a3; }
+.dalila-checks .chk-wait .ico { color: var(--amber); }
+.dalila-action { margin: 0; }
+@media (max-width: 480px) { .dalila-top { grid-template-columns: 84px 1fr; } .dalila-head { width: 84px; height: 84px; } }

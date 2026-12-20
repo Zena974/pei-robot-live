@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import DalilaPanel, { type DalilaMarket, type PriceSamples } from "./dalila";
 
 type SpikeMarket = {
   symbol: string;
@@ -122,6 +123,7 @@ export type SpikesInitial = {
   spike_counters: { markets?: SpikeMarket[]; lu_a?: string | null } | null;
   account?: AccountSnap | null;
   accounts?: Record<string, AccountEntry> | null;
+  price_samples?: PriceSamples | null;
 };
 
 export default function SpikesPage({ initial = null, renderedAt }: { initial?: SpikesInitial | null; renderedAt: number }) {
@@ -136,6 +138,8 @@ export default function SpikesPage({ initial = null, renderedAt }: { initial?: S
   // Horloge calee sur l'heure du rendu serveur puis sur l'heure reelle du telephone :
   // le premier rendu client est identique au HTML serveur (pas d'erreur d'hydratation).
   const [nowMs, setNowMs] = useState(renderedAt);
+  // CDC-182 : prix recents pour les graphiques de Dalila
+  const [prices, setPrices] = useState<PriceSamples | null>(initial?.price_samples ?? null);
 
   // CDC-167 : compte affiche (?compte=6002856 ou memorise), defaut 6736239
   useEffect(() => {
@@ -162,6 +166,28 @@ export default function SpikesPage({ initial = null, renderedAt }: { initial?: S
     }
   }, []);
 
+  // CDC-182 : si /api/spikes ne donne pas encore les prix recents, lecture de /api/telemetry (compte 6736239)
+  const loadPrices = useCallback(async () => {
+    try {
+      const res = await fetch("/api/telemetry", { cache: "no-store" });
+      if (!res.ok) return;
+      const data = (await res.json()) as {
+        accounts?: { meta?: { id?: string; login?: string }; live?: { markets?: { symbol?: string; history?: { t?: string; bid?: number }[] }[] } }[];
+      };
+      const b = data.accounts?.find((a) => a.meta?.id === "6736239" || a.meta?.login === "6736239");
+      const out: PriceSamples = {};
+      for (const mk of b?.live?.markets ?? []) {
+        if (!mk.symbol) continue;
+        out[mk.symbol] = (mk.history ?? [])
+          .filter((p) => p && typeof p.t === "string" && Number(p.bid) > 0)
+          .map((p) => ({ t: String(p.t), bid: Number(p.bid) }));
+      }
+      if (Object.keys(out).length) setPrices(out);
+    } catch {
+      /* ignore */
+    }
+  }, []);
+
   const load = useCallback(async () => {
     try {
       const res = await fetch("/api/spikes", { cache: "no-store" });
@@ -171,17 +197,20 @@ export default function SpikesPage({ initial = null, renderedAt }: { initial?: S
         spike_counters: { markets?: SpikeMarket[]; lu_a?: string | null } | null;
         account?: AccountSnap | null;
         accounts?: Record<string, AccountEntry> | null;
+        price_samples?: PriceSamples | null;
       };
       setMarkets(data.spike_counters?.markets ?? []);
       setReadAt(data.spike_counters?.lu_a ?? null);
       setUpdatedAt(data.updatedAt);
       setAccount(data.account ?? null);
       setAccounts(data.accounts ?? null);
+      if (data.price_samples && Object.values(data.price_samples).some((a) => a.length > 0)) setPrices(data.price_samples);
+      else void loadPrices();
       setError(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Erreur de lecture");
     }
-  }, []);
+  }, [loadPrices]);
 
   useEffect(() => {
     load();
@@ -290,6 +319,13 @@ export default function SpikesPage({ initial = null, renderedAt }: { initial?: S
         })()}
         {error && <p className="erreur">Lecture impossible : {error}</p>}
       </header>
+
+      <DalilaPanel
+        markets={shownMarkets as unknown as DalilaMarket[]}
+        prices={prices}
+        nowMs={nowMs}
+        accountLabel={selected}
+      />
 
       <section className="spike-grid">
         {ORDER.map((sym) => {

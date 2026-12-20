@@ -59,12 +59,21 @@ export async function loadSpikesPayload() {
       spike_counters: emb ? { accountId: id, lu_a: emb.lu_a ?? null, markets: emb.markets ?? [] } : null,
     };
   }
+  // CDC-182 : prix recents (releves du pont, compte 6736239) pour les mini graphiques de bougies de Dalila
+  const price_samples: Record<string, { t: string; bid: number }[]> = {};
+  for (const mk of bundle?.live.markets ?? []) {
+    const pts = (mk.history ?? [])
+      .filter((pt) => pt && Number(pt.bid) > 0 && typeof pt.t === "string")
+      .map((pt) => ({ t: pt.t, bid: Number(pt.bid) }));
+    if (mk.symbol) price_samples[mk.symbol] = pts;
+  }
   return {
     accountId: ACCOUNT,
     updatedAt: bundle?.live.updatedAt ?? null,
     stale: data.stale,
     account: accountOf(bundle),
     spike_counters: bundle?.live.spike_counters ?? null,
+    price_samples,
     // CDC-167 : les deux comptes (6736239 et 6002856) pour le selecteur de /spikes
     // CDC-171 : plus 6039575 et 6695631
     accounts: {
