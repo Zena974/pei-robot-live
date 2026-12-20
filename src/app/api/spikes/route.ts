@@ -7,6 +7,8 @@ export const dynamic = "force-dynamic";
 
 const ACCOUNT = "6736239";
 const ACCOUNT_USD = "6002856";
+// CDC-171 : comptes Cent 6039575 et EUR 6695631
+const EXTRA_ACCOUNTS = ["6039575", "6695631"] as const;
 
 type Snap = {
   balance?: unknown;
@@ -46,6 +48,22 @@ export async function GET() {
     const own6 = (bundle6?.live.spike_counters ?? null) as SpikeBlock;
     const markets6 = embedded6?.markets ?? (own6 && own6.accountId === ACCOUNT_USD ? own6.markets : undefined) ?? [];
     const account6 = accountOf(bundle6) ?? embedded6?.account ?? null;
+    // CDC-171 : les comptes ajoutes sont lus dans spike_counters.accounts du releve 6736239.
+    // Leur solde/equite vient du fichier de statut le plus recent publie par le pont
+    // (le releve telemetrie de ces comptes vient du v1.02, retire, donc fige).
+    const extra: Record<string, unknown> = {};
+    for (const id of EXTRA_ACCOUNTS) {
+      const bundleX = data.accounts.find((a) => a.meta.id === id || a.meta.login === id);
+      const emb = spike?.accounts?.[id] ?? null;
+      const snap = (emb?.account ?? null) as (Snap & { updatedAt?: unknown }) | null;
+      const { updatedAt: snapUpdated, ...snapRest } = (snap ?? {}) as Record<string, unknown>;
+      extra[id] = {
+        accountId: id,
+        updatedAt: emb?.lu_a ?? (snapUpdated as string | undefined) ?? bundleX?.live.updatedAt ?? null,
+        account: snap ? snapRest : accountOf(bundleX),
+        spike_counters: emb ? { accountId: id, lu_a: emb.lu_a ?? null, markets: emb.markets ?? [] } : null,
+      };
+    }
     return json({
       accountId: ACCOUNT,
       updatedAt: bundle?.live.updatedAt ?? null,
@@ -53,6 +71,7 @@ export async function GET() {
       account: accountOf(bundle),
       spike_counters: bundle?.live.spike_counters ?? null,
       // CDC-167 : les deux comptes (6736239 et 6002856) pour le selecteur de /spikes
+      // CDC-171 : plus 6039575 et 6695631
       accounts: {
         [ACCOUNT]: {
           accountId: ACCOUNT,
@@ -66,6 +85,7 @@ export async function GET() {
           account: account6,
           spike_counters: embedded6 || markets6.length ? { accountId: ACCOUNT_USD, lu_a: embedded6?.lu_a ?? own6?.lu_a ?? null, markets: markets6 } : null,
         },
+        ...extra,
       },
     });
   } catch (error) {

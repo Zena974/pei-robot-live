@@ -42,9 +42,9 @@ type AccountEntry = {
   spike_counters?: SpikeBlock;
 };
 
-const ACCOUNTS = ["6736239", "6002856"] as const;
+const ACCOUNTS = ["6736239", "6002856", "6039575", "6695631"] as const;
 type AccountId = (typeof ACCOUNTS)[number];
-const FALLBACK_LOT: Record<AccountId, number> = { "6736239": 0.03, "6002856": 5 };
+const FALLBACK_LOT: Record<AccountId, number> = { "6736239": 0.03, "6002856": 5, "6039575": 75, "6695631": 0.03 };
 
 const ORDER = ["BOOM_100", "BOOM_200", "CRASH_100", "CRASH_200"] as const;
 const REF: Record<string, { direction: "VENTE" | "ACHAT"; target: number }> = {
