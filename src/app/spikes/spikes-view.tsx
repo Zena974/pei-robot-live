@@ -345,7 +345,7 @@ export default function SpikesPage({ initial = null, renderedAt }: { initial?: S
                     {(() => {
                       const ep = live ? (num(m?.last_spike_epoch_ms) ?? fallbackEpoch(m)) : null;
                       if (ep === null) return null;
-                      const el = Math.max(0, Date.now() - ep);
+                      const el = Math.max(0, nowMs - ep);
                       return (
                         <span
                           className={"spike-chrono" + (el >= 5 * 60 * 1000 ? " over14" : "")}
