@@ -32,6 +32,10 @@ export type DalilaMarket = {
   after_spike_delay_min?: number | string;
   heure_reunion?: string;
   date_reunion?: string;
+  dalila_decision?: string;
+  dalila_reason?: string;
+  dalila_spike_num?: number | string;
+  dalila_spike_bar_srv?: string;
 };
 
 export type PriceSample = { t: string; bid: number };
@@ -541,12 +545,30 @@ export default function DalilaPanel({
                 ))}
               </ul>
               {v.action && <p className="small muted dalila-action">Robot : {v.action}</p>}
+              {m?.dalila_decision !== undefined && (() => {
+                const dec = String(m.dalila_decision);
+                const n = num(m.dalila_spike_num);
+                const bar = srvToMs(m.dalila_spike_bar_srv);
+                const why = m.dalila_reason ? String(m.dalila_reason) : "";
+                const txt =
+                  dec === "valide"
+                    ? "Dalila dans le robot : entrée VALIDÉE" + (n ? " (spike #" + n + (bar !== null ? ", " + hm(bar) : "") + ")" : "")
+                    : dec === "bloque"
+                      ? "Dalila dans le robot : entrée BLOQUÉE" + (n ? " (spike #" + n + (bar !== null ? ", " + hm(bar) : "") + ")" : "")
+                      : "Dalila dans le robot : pas encore de décision depuis le démarrage";
+                return (
+                  <p className={"small dalila-decision dec-" + dec}>
+                    {txt}
+                    {why && dec !== "aucune" ? " · " + why : ""}
+                  </p>
+                );
+              })()}
             </article>
           );
         })}
       </div>
       <p className="muted small">
-        Dalila affiche seulement : elle ne passe aucun ordre et ne change aucun réglage. Règles suivies : spike compté sur bougie M1 fermée, puis 3 bougies M1 fermées avant l'entrée, écart d'au moins 2 bougies, seuil 100 points, 14 minutes après le spike de référence (un spike dans la fenêtre n'entre pas et ne relance pas le compteur), vente sur Boom, achat sur Crash.
+        La validation de Dalila se fait dans le robot spike, juste avant l'envoi de l'ordre : si elle bloque, aucun ordre n'est envoyé ; si elle valide, le robot spike envoie un seul ordre. Cette page affiche seulement : elle ne passe aucun ordre et ne change aucun réglage. Règles suivies : spike compté sur bougie M1 fermée, puis 3 bougies M1 fermées avant l'entrée, écart d'au moins 2 bougies, seuil 100 points, 14 minutes après le spike de référence (un spike dans la fenêtre n'entre pas et ne relance pas le compteur), vente sur Boom, achat sur Crash.
         Graphiques : bougies M1 reconstruites à partir des prix relevés par le pont environ toutes les 9 secondes (environ 20 dernières minutes) ; un spike très bref peut y être plus petit qu'en réel.
       </p>
     </section>

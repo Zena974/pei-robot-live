@@ -1,4 +1,4 @@
-const CACHE = "pei-live-v23";
+const CACHE = "pei-live-v24";
 const PRECACHE = ["/manifest.json", "/icons/icon-192.png", "/icons/icon-512.png", "/apple-touch-icon.png"];
 
 self.addEventListener("install", (event) => {
