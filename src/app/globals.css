@@ -565,3 +565,6 @@ a.chip { text-decoration: none; display: inline-flex; align-items: center; }
 .spike-acct-tab { appearance: none; border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 12px; line-height: 1.4; padding: 5px 10px; border-radius: 999px; cursor: pointer; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .spike-acct-tab.active { background: var(--panel); color: inherit; font-weight: 600; box-shadow: 0 0 0 1px var(--line); }
 @media (max-width: 420px) { .spike-acct-tab { font-size: 11px; padding: 5px 8px; } }
+
+/* CDC-171 : etiquette "En pause" du compte 6736239 sur /spikes (affichage seulement) */
+.spike-pause-tag { color: var(--amber); font-weight: 600; }

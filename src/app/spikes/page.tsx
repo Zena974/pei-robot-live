@@ -45,6 +45,8 @@ type AccountEntry = {
 const ACCOUNTS = ["6736239", "6002856", "6039575", "6695631"] as const;
 type AccountId = (typeof ACCOUNTS)[number];
 const FALLBACK_LOT: Record<AccountId, number> = { "6736239": 0.03, "6002856": 5, "6039575": 75, "6695631": 0.03 };
+// CDC-171 : comptes marques "En pause" sur la page seulement (aucun effet sur MT5)
+const PAUSED_ACCOUNTS: readonly string[] = ["6736239"];
 
 const ORDER = ["BOOM_100", "BOOM_200", "CRASH_100", "CRASH_200"] as const;
 const REF: Record<string, { direction: "VENTE" | "ACHAT"; target: number }> = {
@@ -237,12 +239,16 @@ export default function SpikesPage() {
               >
                 {id}
                 {lot !== null ? " · " + lotLabel(lot) : ""}
+                {PAUSED_ACCOUNTS.includes(id) ? <span className="spike-pause-tag"> · En pause</span> : null}
               </button>
             );
           })}
         </div>
         <div className="badges">
           <span className="badge">lot {fmtLot(headLot, FALLBACK_LOT[selected])} · TP {headTp ?? (isOther ? 63 : 200)} · SL {headSl ?? 0}</span>
+          {PAUSED_ACCOUNTS.includes(selected) && (
+            <span className="badge warn" title="Compte mis en pause sur cette page seulement ; le robot dans MT5 n'est pas modifié">⏸ En pause</span>
+          )}
           <span className={anyLive ? "badge ok" : "badge warn"}>
             {anyLive ? "Compteurs reçus du robot" : "En attente des fichiers du robot compteur"}
           </span>
