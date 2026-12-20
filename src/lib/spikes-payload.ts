@@ -67,6 +67,8 @@ export async function loadSpikesPayload() {
       .map((pt) => ({ t: pt.t, bid: Number(pt.bid) }));
     if (mk.symbol) price_samples[mk.symbol] = pts;
   }
+  // CDC-187 : bougies M5 (PEI_Observer M1 agrege, publie par le pont) pour la fenetre MA 8 de Dalila, affichage seulement
+  const m5_bars = ((spike as unknown as { m5_bars?: Record<string, unknown> } | null)?.m5_bars ?? null) as Record<string, [number, number, number, number, number][]> | null;
   return {
     accountId: ACCOUNT,
     updatedAt: bundle?.live.updatedAt ?? null,
@@ -74,6 +76,7 @@ export async function loadSpikesPayload() {
     account: accountOf(bundle),
     spike_counters: bundle?.live.spike_counters ?? null,
     price_samples,
+    m5_bars,
     // CDC-167 : les deux comptes (6736239 et 6002856) pour le selecteur de /spikes
     // CDC-171 : plus 6039575 et 6695631
     accounts: {

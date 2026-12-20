@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import DalilaPanel, { type DalilaMarket, type PriceSamples } from "./dalila";
+import DalilaPanel, { type DalilaMarket, type PriceSamples, type M5Bars } from "./dalila";
 
 type SpikeMarket = {
   symbol: string;
@@ -124,6 +124,7 @@ export type SpikesInitial = {
   account?: AccountSnap | null;
   accounts?: Record<string, AccountEntry> | null;
   price_samples?: PriceSamples | null;
+  m5_bars?: M5Bars | null;
 };
 
 export default function SpikesPage({ initial = null, renderedAt }: { initial?: SpikesInitial | null; renderedAt: number }) {
@@ -140,6 +141,8 @@ export default function SpikesPage({ initial = null, renderedAt }: { initial?: S
   const [nowMs, setNowMs] = useState(renderedAt);
   // CDC-182 : prix recents pour les graphiques de Dalila
   const [prices, setPrices] = useState<PriceSamples | null>(initial?.price_samples ?? null);
+  // CDC-187 : bougies M5 pour la fenetre MA 8 de Dalila (affichage seulement)
+  const [m5bars, setM5bars] = useState<M5Bars | null>(initial?.m5_bars ?? null);
 
   // CDC-167 : compte affiche (?compte=6002856 ou memorise), defaut 6736239
   useEffect(() => {
@@ -198,6 +201,7 @@ export default function SpikesPage({ initial = null, renderedAt }: { initial?: S
         account?: AccountSnap | null;
         accounts?: Record<string, AccountEntry> | null;
         price_samples?: PriceSamples | null;
+      m5_bars?: M5Bars | null;
       };
       setMarkets(data.spike_counters?.markets ?? []);
       setReadAt(data.spike_counters?.lu_a ?? null);
@@ -205,6 +209,7 @@ export default function SpikesPage({ initial = null, renderedAt }: { initial?: S
       setAccount(data.account ?? null);
       setAccounts(data.accounts ?? null);
       if (data.price_samples && Object.values(data.price_samples).some((a) => a.length > 0)) setPrices(data.price_samples);
+      if (data.m5_bars) setM5bars(data.m5_bars);
       else void loadPrices();
       setError(null);
     } catch (e) {
@@ -323,6 +328,7 @@ export default function SpikesPage({ initial = null, renderedAt }: { initial?: S
       <DalilaPanel
         markets={shownMarkets as unknown as DalilaMarket[]}
         prices={prices}
+        m5bars={m5bars}
         nowMs={nowMs}
         accountLabel={selected}
       />

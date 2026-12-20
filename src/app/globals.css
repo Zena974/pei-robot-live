@@ -626,6 +626,9 @@ a.chip { text-decoration: none; display: inline-flex; align-items: center; }
 .dalila-chart .dalila-spike { fill: #fde047; stroke: #a16207; stroke-width: 0.5; }
 .dalila-chart .dalila-lastspike { stroke: #c084fc; stroke-width: 1; stroke-dasharray: 2 2; }
 .dalila-chart-legend { font-size: 10px; }
+.dalila-ma8 { margin-top: 4px; }
+.dalila-ma8-line { fill: none; stroke: #ffd400; stroke-width: 1.6; stroke-linejoin: round; }
+.dalila-ma8-level { stroke: #9aa3b2; stroke-width: 0.6; stroke-dasharray: 3 3; opacity: 0.8; }
 .dalila-checks { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; font-size: 12px; }
 .dalila-checks li { display: grid; grid-template-columns: 14px minmax(110px, auto) 1fr; gap: 6px; }
 .dalila-checks .lbl { color: var(--muted); }

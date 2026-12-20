@@ -266,6 +266,77 @@ export function toCandles(samples: PriceSample[] | undefined): Candle[] {
   return [...map.values()].sort((a, b) => a.minute - b.minute);
 }
 
+// CDC-187 : fenetre MA 8 sous les bougies des petits graphiques de Dalila (Roland 20/12 23:42, affichage seulement).
+// Meme calcul que le robot spike : EMA 8 sur Close, bougies M5, decalage 1 ;
+// echelle 0-100 sur fenetre glissante = 50 dernieres bougies M5 fermees + bougie en cours ;
+// niveau = 100 x (MA - plus bas) / (plus haut - plus bas), sans marge. Niveaux 10 et 80 traces, ligne jaune.
+export type M5Bars = Record<string, [number, number, number, number, number][]>;
+
+export function ma8Levels(bars: [number, number, number, number, number][]): { t: number; lv: number }[] {
+  const b = bars.slice(-400); // comme CopyClose(..., 400) du robot
+  if (b.length < 112) return [];
+  const alpha = 2 / 9;
+  const ema: number[] = [b[0][4]];
+  for (let i = 1; i < b.length; i++) ema.push(alpha * b[i][4] + (1 - alpha) * ema[i - 1]);
+  const out: { t: number; lv: number }[] = [];
+  for (let j = 51; j < b.length; j++) {
+    let lo = Infinity;
+    let hi = -Infinity;
+    for (let k = j - 50; k <= j; k++) {
+      const v = ema[k - 1];
+      if (v < lo) lo = v;
+      if (v > hi) hi = v;
+    }
+    if (!(hi > lo)) continue;
+    out.push({ t: b[j][0], lv: (100 * (ema[j - 1] - lo)) / (hi - lo) });
+  }
+  return out;
+}
+
+export function Ma8Panel({ sym, bars }: { sym: string; bars: [number, number, number, number, number][] | undefined }) {
+  const levels = useMemo(() => ma8Levels(bars ?? []), [bars]);
+  const W = 300;
+  const H = 84;
+  const padL = 4;
+  const padR = 22;
+  const padT = 6;
+  const padB = 14;
+  if (levels.length === 0) {
+    return <div className="dalila-chart empty small muted">MA 8 : historique M5 pas encore reçu pour {label(sym)}</div>;
+  }
+  const shown = levels.slice(-60);
+  const n = shown.length;
+  const cw = (W - padL - padR) / n;
+  const x = (i: number) => padL + i * cw + cw / 2;
+  const y = (v: number) => padT + (1 - v / 100) * (H - padT - padB);
+  const path = shown.map((p, i) => (i === 0 ? "M" : "L") + x(i).toFixed(1) + " " + y(p.lv).toFixed(1)).join(" ");
+  const lastLv = shown[n - 1].lv;
+  return (
+    <div className="dalila-chart dalila-ma8">
+      <svg viewBox={"0 0 " + W + " " + H} role="img" aria-label={"MA 8 échelle 0-100 " + label(sym)}>
+        {[80, 10].map((lv) => (
+          <g key={lv}>
+            <line x1={padL} x2={W - padR} y1={y(lv)} y2={y(lv)} className="dalila-ma8-level" />
+            <text x={W - padR + 3} y={y(lv) + 2.5} className="dalila-axis">{lv}</text>
+          </g>
+        ))}
+        {[0, 50, 100].map((lv) => (
+          <text key={lv} x={W - padR + 3} y={y(lv) + 2.5} className="dalila-axis">{lv}</text>
+        ))}
+        {shown.map((p, i) =>
+          i % 12 === 0 ? (
+            <text key={p.t} x={x(i)} y={H - 3} className="dalila-axis" textAnchor="middle">{hm(p.t)}</text>
+          ) : null,
+        )}
+        <path d={path} className="dalila-ma8-line" />
+      </svg>
+      <div className="dalila-chart-legend small muted">
+        MA 8 jaune (EMA 8, clôture, M5, décalage 1) · échelle 0-100 sur 50 bougies M5 fermées + bougie en cours · niveau actuel {lastLv.toFixed(1)}
+      </div>
+    </div>
+  );
+}
+
 export function MiniCandles({
   sym,
   samples,
@@ -394,11 +465,13 @@ function RobotHead({ tone, look }: { tone: Tone; look: number }) {
 export default function DalilaPanel({
   markets,
   prices,
+  m5bars,
   nowMs,
   accountLabel,
 }: {
   markets: DalilaMarket[];
   prices: PriceSamples | null | undefined;
+  m5bars?: M5Bars | null;
   nowMs: number;
   accountLabel: string;
 }) {
@@ -538,6 +611,7 @@ export default function DalilaPanel({
                 <span className={"dalila-badge tone-" + v.tone}>{v.title}</span>
               </header>
               <MiniCandles sym={sym} samples={prices?.[sym]} lastSpikeBarMs={lastBar} nowMs={nowMs} />
+              <Ma8Panel sym={sym} bars={m5bars?.[sym]} />
               <ul className="dalila-checks">
                 {v.checks.map((c) => (
                   <li key={c.label} className={"chk-" + c.state}>
