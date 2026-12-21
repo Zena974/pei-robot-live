@@ -96,7 +96,7 @@ function hSpoken(ms: number): string {
   return r.getUTCHours() + " heures " + String(r.getUTCMinutes()).padStart(2, "0");
 }
 
-export function validateMarket(sym: string, m: DalilaMarket | undefined, nowMs: number): Verdict {
+export function validateMarket(sym: string, m: DalilaMarket | undefined, nowMs: number, bars?: [number, number, number, number, number][]): Verdict {
   const boom = sym.startsWith("BOOM");
   const wantDir = boom ? "VENTE" : "ACHAT";
   const name = spoken(sym);
@@ -107,141 +107,76 @@ export function validateMarket(sym: string, m: DalilaMarket | undefined, nowMs: 
       title: "Pas de données du robot",
       checks: [],
       action: null,
-      speech: "Dalila, " + name + " : je n'ai pas encore les données du robot spike.",
+      speech: "Dalila, " + name + " : je n'ai pas encore les données du robot.",
       key: "off",
     };
   }
   const checks: Check[] = [];
-  const action = m.derniere_action ? String(m.derniere_action) : null;
-  const act = (action ?? "").toLowerCase();
+  const actionRaw = m.derniere_action ? String(m.derniere_action) : null;
+  const action = actionRaw && /MA 8 croisement/i.test(actionRaw) ? actionRaw : null;
 
-  // Sens
   const dirRaw = String(m.direction ?? "").toUpperCase();
   const dir = dirRaw.includes("BUY") || dirRaw.includes("ACHAT") ? "ACHAT" : dirRaw.includes("SELL") || dirRaw.includes("VENTE") ? "VENTE" : null;
   const dirOk = dir === null || dir === wantDir;
   checks.push({ label: "Sens", state: dirOk ? "ok" : "ko", text: wantDir + (boom ? " sur Boom" : " sur Crash") + (dirOk ? "" : " (robot : " + dir + ")") });
 
-  // Seuil 100 points sur le dernier spike (compte seulement sur bougie cloturee)
-  const minPts = num(m.spike_min_pts) ?? RULE_MIN_PTS;
-  const lastPts = num(m.last_spike_pts);
-  const lastTime = m.last_spike_time_reu && m.last_spike_time_reu !== "0" ? m.last_spike_time_reu : null;
-  const ptsOk = lastPts !== null && lastPts >= minPts;
-  checks.push({
-    label: "Spike ≥ " + minPts + " pts, bougie M5 fermée",
-    state: lastPts === null ? "na" : ptsOk ? "ok" : "ko",
-    text: lastPts === null ? "aucun spike" : "dernier spike " + lastPts + " pts" + (lastTime ? " à " + lastTime : ""),
-  });
-
-  const delay = num(m.entry_delay_candles_after_close) ?? RULE_DELAY_CANDLES;
-  const pending = num(m.pending_delayed_entries) ?? 0;
-  const after = num(m.pending_oldest_closed_candles_after);
-  const minGap = num(m.min_candles_between_spikes) ?? RULE_GAP;
-  // Le message du robot ne concerne le spike en attente que s'il parle de l'attente des 3 bougies ;
-  // sinon c'est la decision d'un spike precedent.
-  const pendingMsg = pending > 0 && /attente de \d+ bougies/.test(act);
-  const blocked14 = pending > 0 ? pendingMsg && /moins de \d+ min apres le spike de reference/.test(act) : /moins de \d+ min apres le spike de reference/.test(act);
-  const gapPend = pendingMsg ? /\(ecart (\d+) bougies\)/.exec(act) : null;
-  const pendingGapKo = gapPend !== null && Number(gapPend[1]) < minGap;
-
-  // Ecart d'au moins 2 bougies : le robot ecrit lui-meme le refus "< 2"
-  const gapRefused = /bougies du precedent \(<\s*(\d+)\)/.exec(act);
-  checks.push({
-    label: "Écart ≥ " + minGap + " bougies M5",
-    state: gapRefused || pendingGapKo ? "ko" : "ok",
-    text: pendingGapKo ? "spike en attente à " + gapPend![1] + " bougie(s) du précédent" : gapRefused ? "dernier spike trop proche du précédent" : "pas de refus d'écart",
-  });
-
-  // Entree juste apres la cloture de la bougie M5 du spike (delay = 0) ; si un delai en bougies etait regle, on l'affiche
-  let delayState: Check["state"];
-  let delayText: string;
-  if (pending > 0) {
-    delayState = after !== null && after >= delay ? "ok" : "wait";
-    delayText = delay === 0 ? "bougie M5 du spike fermée, attente du retour clair de la bougie M5 suivante" : (after ?? 0) + " / " + delay + " bougies fermées après le spike";
-  } else {
-    delayState = "na";
-    delayText = "aucun spike en attente d'entrée";
-  }
-  checks.push({ label: delay === 0 ? "Retour clair de la bougie M5 suivante, avant sa clôture" : delay + " bougies fermées après le spike", state: delayState, text: delayText });
-
-  // Fenetre de 14 minutes apres le spike de reference
-  const win = num(m.after_spike_delay_min) ?? RULE_WINDOW_MIN;
-  const refMs = srvToMs(m.ref_spike_bar_srv);
-  const nextMs = srvToMs(m.next_spike_allowed_from_srv) ?? (refMs !== null ? refMs + win * 60000 : null);
-  const inWindow = nextMs !== null && nowMs < nextMs;
-  checks.push({
-    label: win + " min après le spike de référence",
-    state: blocked14 && pending > 0 ? "ko" : inWindow ? "wait" : "ok",
-    text:
-      (refMs !== null ? "référence " + hm(refMs) : "pas de référence") +
-      (nextMs !== null ? (inWindow ? " · nouveau spike possible dès " + hm(nextMs) : " · fenêtre terminée") : "") +
-      (blocked14 && pending === 0 ? " · dernier spike refusé (dans la fenêtre)" : ""),
-  });
-
-  // Trading autorise sur ce marche
+  const levels = ma8Levels(bars ?? []);
+  const cur = levels.length ? levels[levels.length - 1].lv : null;
+  const prev = levels.length >= 2 ? levels[levels.length - 2].lv : null;
   const tradingOn = String(m.trading_enabled) === "1" || (m.trading_enabled as unknown) === true;
-  checks.push({ label: "Trading du robot", state: tradingOn ? "ok" : "ko", text: tradingOn ? "actif" : "désactivé (affichage seul)" });
 
-  // Verdict global
   let tone: Tone = "watch";
   let title = "En observation";
-  let why = "";
-  const entered = /(vente|achat) spike #\d+.*-> ok/.test(act);
   if (!dirOk) {
     tone = "block";
     title = "Bloqué : sens inattendu";
   } else if (!tradingOn) {
     tone = "block";
     title = "Bloqué : trading désactivé";
-  } else if (pending > 0) {
-    if (pendingGapKo) {
-      tone = "block";
-      title = "Bloqué : écart de moins de " + minGap + " bougies";
-      why = delay === 0 ? "il ne rentrera pas" : "il attend " + delay + " bougies fermées mais ne rentrera pas";
-    } else if (blocked14) {
-      tone = "block";
-      title = "Bloqué : spike dans les " + win + " min après la référence";
-      why = delay === 0 ? "il ne rentrera pas" : "il attend " + delay + " bougies fermées mais ne rentrera pas";
-    } else if (after !== null && after < delay) {
+  } else if (cur === null || prev === null) {
+    tone = "watch";
+    title = "MA 8 : historique pas encore reçu";
+  } else if (boom) {
+    const cross = prev >= 80 && cur < 80;
+    const side = cur >= 80 ? "MA 8 au-dessus de 80" : "MA 8 sous 80";
+    checks.push({
+      label: "MA 8",
+      state: cross ? "ok" : "wait",
+      text: side + " · niveau " + cur.toFixed(1) + " · bougie précédente " + prev.toFixed(1),
+    });
+    if (cross) {
+      tone = "ok";
+      title = "Vente : la MA 8 vient de passer sous 80";
+    } else if (cur >= 80) {
       tone = "wait";
-      title = delay === 0 ? "En attente : retour clair de la bougie M5 suivante" : "En attente : " + after + " / " + delay + " bougies fermées";
+      title = "Attente vente : MA 8 au-dessus de 80, doit passer sous 80";
     } else {
       tone = "wait";
-      title = "Spike en attente de vérification";
+      title = "Attente vente : MA 8 sous 80, doit remonter à 80 puis repasser sous 80";
     }
-  } else if (entered) {
-    tone = "ok";
-    title = "Validé : entrée " + wantDir + " envoyée";
-  } else if (gapRefused) {
-    tone = "block";
-    title = "Bloqué : écart de moins de " + minGap + " bougies";
-  } else if (blocked14) {
-    tone = "block";
-    title = "Bloqué : moins de " + win + " min après la référence";
-  } else if (/trading desactive|non autorise|echec/.test(act)) {
-    tone = "block";
-    title = "Bloqué : " + (action ?? "");
   } else {
-    tone = "watch";
-    title = inWindow ? "En observation : fenêtre de " + win + " min en cours" : "En observation : prêt pour un nouveau spike";
+    const cross = prev <= 10 && cur > 10;
+    const side = cur <= 10 ? "MA 8 sous 10" : "MA 8 au-dessus de 10";
+    checks.push({
+      label: "MA 8",
+      state: cross ? "ok" : "wait",
+      text: side + " · niveau " + cur.toFixed(1) + " · bougie précédente " + prev.toFixed(1),
+    });
+    if (cross) {
+      tone = "ok";
+      title = "Achat : la MA 8 vient de passer au-dessus de 10";
+    } else if (cur <= 10) {
+      tone = "wait";
+      title = "Attente achat : MA 8 sous 10, doit repasser au-dessus de 10";
+    } else {
+      tone = "wait";
+      title = "Attente achat : MA 8 au-dessus de 10, doit descendre sous 10 puis remonter";
+    }
   }
+  checks.push({ label: "Trading du robot", state: tradingOn ? "ok" : "ko", text: tradingOn ? "actif" : "désactivé (affichage seul)" });
 
-  const parts: string[] = ["Dalila, " + name + "."];
-  if (lastPts !== null) parts.push("Dernier spike " + Math.round(lastPts) + " points" + (lastTime ? " à " + lastTime.replace(":", " heures ") : "") + ".");
-  if (tone === "ok") parts.push("Je valide : l'entrée " + wantDir.toLowerCase() + " a été envoyée.");
-  else if (tone === "wait") parts.push("J'attends : " + title.replace(/^En attente : /, "") + ".");
-  else if (tone === "block") parts.push("Je bloque : " + title.replace(/^Bloqué : /, "") + (why ? ", " + why : "") + ".");
-  else if (inWindow && nextMs !== null) parts.push("J'observe. La fenêtre de " + win + " minutes court jusqu'à " + hSpoken(nextMs) + ".");
-  else parts.push("J'observe. Un nouveau spike peut déclencher une entrée, en " + wantDir.toLowerCase() + ".");
-
-  return {
-    symbol: sym,
-    tone,
-    title,
-    checks,
-    action,
-    speech: parts.join(" "),
-    key: tone + "|" + title + "|" + (pending > 0 ? "p" + (after ?? 0) : "") + "|" + (lastTime ?? ""),
-  };
+  const speech = "Dalila, " + name + ". " + title + ".";
+  return { symbol: sym, tone, title, checks, action, speech, key: tone + "|" + title + "|" + (cur === null ? "" : cur.toFixed(1)) };
 }
 
 // CDC-186 : graphiques en bougies M5 (Roland 20/12 18:59)
@@ -476,7 +411,7 @@ export default function DalilaPanel({
   accountLabel: string;
 }) {
   const bySymbol = useMemo(() => new Map(markets.map((m) => [m.symbol, m])), [markets]);
-  const verdicts = useMemo(() => DALILA_MARKETS.map((s) => validateMarket(s, bySymbol.get(s), nowMs)), [bySymbol, nowMs]);
+  const verdicts = useMemo(() => DALILA_MARKETS.map((s) => validateMarket(s, bySymbol.get(s), nowMs, m5bars?.[s])), [bySymbol, nowMs, m5bars]);
 
   // Regard : Dalila passe d'un marche a l'autre toutes les 4 s
   const [focus, setFocus] = useState(0);
@@ -622,31 +557,12 @@ export default function DalilaPanel({
                 ))}
               </ul>
               {v.action && <p className="small muted dalila-action">Robot : {v.action}</p>}
-              {m?.dalila_decision !== undefined && (() => {
-                const dec = String(m.dalila_decision);
-                const n = num(m.dalila_spike_num);
-                const bar = srvToMs(m.dalila_spike_bar_srv);
-                const why = m.dalila_reason ? String(m.dalila_reason) : "";
-                const txt =
-                  dec === "valide"
-                    ? "Dalila dans le robot : entrée VALIDÉE" + (n ? " (spike #" + n + (bar !== null ? ", " + hm(bar) : "") + ")" : "")
-                    : dec === "bloque"
-                      ? "Dalila dans le robot : entrée BLOQUÉE" + (n ? " (spike #" + n + (bar !== null ? ", " + hm(bar) : "") + ")" : "")
-                      : "Dalila dans le robot : pas encore de décision depuis le démarrage";
-                return (
-                  <p className={"small dalila-decision dec-" + dec}>
-                    {txt}
-                    {why && dec !== "aucune" ? " · " + why : ""}
-                  </p>
-                );
-              })()}
             </article>
           );
         })}
       </div>
       <p className="muted small">
-        La validation de Dalila se fait dans le robot spike, juste avant l'envoi de l'ordre : si elle bloque, aucun ordre n'est envoyé ; si elle valide, le robot spike envoie un seul ordre. Cette page affiche seulement : elle ne passe aucun ordre et ne change aucun réglage. Règles suivies : spike compté sur bougie M5 fermée, puis, pendant la bougie M5 suivante seulement, entrée dès que le prix cesse de prolonger le spike, sans attendre qu'il repasse l'ouverture (Roland 21/12 07:08). Pour une vente Boom, le bid doit d'abord monter au-dessus de l'ouverture de cette bougie, puis l'entrée se fait dès que le bid redescend depuis son plus haut. Pour un achat Crash, l'ask doit d'abord descendre sous l'ouverture, puis l'entrée se fait dès que l'ask remonte depuis son plus bas. Le premier mouvement doit toujours partir dans le sens du spike. Écart d'au moins 2 bougies M5, seuil 100 points, filtre d'entrée strictement au-dessus de 265 points sur BOOM 100 et CRASH 100 et strictement au-dessus de 360 points sur BOOM 200 et CRASH 200, 14 minutes après le spike de référence (un spike dans la fenêtre n'entre pas et ne relance pas le compteur), vente sur Boom, achat sur Crash. Combinaison spike + MA 8 (Roland 20/12 23:14, fenêtre de 50 bougies M5 fixée à 23:29) : le spike reste le signal, avec toutes ses règles, dont le retournement depuis l'extrême de la bougie M5 suivante, avec l'ordre du premier mouvement. En plus, la MA 8 (exponentielle, période 8, clôture, décalage 1, bougies M5) doit confirmer. Elle est mise à l'échelle de 0 à 100 sur une fenêtre glissante : les 50 dernières bougies M5 fermées plus la bougie M5 en cours, 0 au plus bas de la MA 8 sur cette fenêtre, 100 au plus haut. Pour un achat Crash, la MA 8 doit toucher le niveau 10 par le bas : être passée sous 10, puis revenir à 10 ou au-dessus. Pour une vente Boom, la MA 8 doit être montée au-dessus de 80, puis être repassée sous 80, et être encore sous 80. Les deux conditions doivent être vraies pendant la bougie M5 suivante, sinon pas d'entrée. Le MACD ne compte pas.
-        Graphiques : bougies M5 reconstruites à partir des prix relevés par le pont environ toutes les 9 secondes (environ 20 dernières minutes) ; un spike très bref peut y être plus petit qu'en réel.
+        Cette page affiche seulement : elle ne passe aucun ordre et ne change aucun réglage. Depuis le 21/12 07:19, l'entrée suit la MA 8. La MA 8 est l'exponentielle période 8 sur la clôture M5, décalage 1, mise à l'échelle de 0 à 100 sur les 50 dernières bougies M5 fermées plus la bougie en cours. Sur Boom, vente dès que la MA 8 était à 80 ou au-dessus et que la bougie M5 en cours la met sous 80. Sur Crash, achat dès que la MA 8 était à 10 ou en dessous et que la bougie en cours la met au-dessus de 10. Le spike ne décide plus l'entrée. Graphiques : bougies M5 reconstruites à partir des prix relevés par le pont environ toutes les 9 secondes (environ 20 dernières minutes) ; un spike très bref peut y être plus petit qu'en réel.
       </p>
     </section>
   );
