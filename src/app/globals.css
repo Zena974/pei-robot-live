@@ -638,3 +638,7 @@ a.chip { text-decoration: none; display: inline-flex; align-items: center; }
 .dalila-checks .chk-wait .ico { color: var(--amber); }
 .dalila-action { margin: 0; }
 @media (max-width: 480px) { .dalila-top { grid-template-columns: 84px 1fr; } .dalila-head { width: 84px; height: 84px; } }
+
+/* CDC-190 : MA 8 (EMA 8) tracee sur les bougies M1 du graphique de prix de /spikes */
+.dalila-chart .dalila-ma8-price { fill: none; stroke: #ffd400; stroke-width: 1.4; stroke-linejoin: round; }
+.dalila-ma8-key { color: #ffd400; font-weight: 600; }

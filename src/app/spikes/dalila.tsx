@@ -180,7 +180,9 @@ export function validateMarket(sym: string, m: DalilaMarket | undefined, nowMs: 
 }
 
 // CDC-186 : graphiques en bougies M5 (Roland 20/12 18:59)
-const BAR_MS = 5 * 60000;
+// CDC-190 : graphiques en bougies M1 comme PI v1.02 (Roland 21/12 07:42), affichage seulement
+const BAR_MS = 1 * 60000;
+const M1_SHOWN = 60; // nombre de bougies M1 affichees
 type Candle = { minute: number; o: number; h: number; l: number; c: number };
 
 export function toCandles(samples: PriceSample[] | undefined): Candle[] {
@@ -237,7 +239,7 @@ export function Ma8Panel({ sym, bars }: { sym: string; bars: [number, number, nu
   const padT = 6;
   const padB = 14;
   if (levels.length === 0) {
-    return <div className="dalila-chart empty small muted">MA 8 : historique M5 pas encore reçu pour {label(sym)}</div>;
+    return <div className="dalila-chart empty small muted">MA 8 : historique M1 pas encore reçu pour {label(sym)}</div>;
   }
   const shown = levels.slice(-60);
   const n = shown.length;
@@ -266,7 +268,7 @@ export function Ma8Panel({ sym, bars }: { sym: string; bars: [number, number, nu
         <path d={path} className="dalila-ma8-line" />
       </svg>
       <div className="dalila-chart-legend small muted">
-        MA 8 jaune (EMA 8, clôture, M5, décalage 1) · échelle 0-100 sur 50 bougies M5 fermées + bougie en cours · niveau actuel {lastLv.toFixed(1)}
+        MA 8 jaune (EMA 8, clôture, M1, décalage 1) · échelle 0-100 sur 50 bougies M1 fermées + bougie en cours · niveau actuel {lastLv.toFixed(1)}
       </div>
     </div>
   );
@@ -275,16 +277,41 @@ export function Ma8Panel({ sym, bars }: { sym: string; bars: [number, number, nu
 export function MiniCandles({
   sym,
   samples,
+  bars,
   lastSpikeBarMs,
   nowMs,
 }: {
   sym: string;
   samples: PriceSample[] | undefined;
+  bars?: [number, number, number, number, number][];
   lastSpikeBarMs: number | null;
   nowMs: number;
 }) {
   const boom = sym.startsWith("BOOM");
-  const candles = useMemo(() => toCandles(samples), [samples]);
+  // CDC-190 : bougies M1 de PEI_Observer si recues, sinon prix releves agreges en M1
+  const useBars = Boolean(bars && bars.length > 0);
+  const allCandles = useMemo(() => {
+    if (bars && bars.length > 0) {
+      return bars
+        .filter((b) => Array.isArray(b) && b.length >= 5 && Number(b[4]) > 0)
+        .map((b) => ({ minute: Math.floor(Number(b[0]) / BAR_MS) * BAR_MS, o: Number(b[1]), h: Number(b[2]), l: Number(b[3]), c: Number(b[4]) }))
+        .sort((a, b) => a.minute - b.minute);
+    }
+    return toCandles(samples);
+  }, [samples, bars]);
+  // EMA 8 sur la cloture, calculee sur tout l'historique M1 recu (avant la fenetre affichee)
+  const emaByMin = useMemo(() => {
+    const m = new Map<number, number>();
+    if (allCandles.length === 0) return m;
+    const alpha = 2 / 9;
+    let e = allCandles[0].c;
+    for (const c of allCandles) {
+      e = alpha * c.c + (1 - alpha) * e;
+      m.set(c.minute, e);
+    }
+    return m;
+  }, [allCandles]);
+  const candles = useMemo(() => allCandles.slice(-M1_SHOWN), [allCandles]);
   const W = 300;
   const H = 110;
   const padL = 4;
@@ -299,14 +326,16 @@ export function MiniCandles({
   const slots = Math.max(1, Math.round((last - first) / BAR_MS) + 1);
   const shown = Math.max(slots, 4);
   const start = last - (shown - 1) * BAR_MS;
-  const lo = Math.min(...candles.map((c) => c.l));
-  const hi = Math.max(...candles.map((c) => c.h));
+  const emaShown = candles.map((c) => emaByMin.get(c.minute)).filter((v): v is number => v !== undefined);
+  const lo = Math.min(...candles.map((c) => c.l), ...emaShown);
+  const hi = Math.max(...candles.map((c) => c.h), ...emaShown);
   const span = Math.max(hi - lo, 1);
   const y = (p: number) => padT + (1 - (p - lo) / span) * (H - padT - padB);
   const cw = (W - padL - padR) / shown;
   const x = (minute: number) => padL + ((minute - start) / BAR_MS) * cw + cw / 2;
   const curMinute = Math.floor(nowMs / BAR_MS) * BAR_MS;
-  const stale = nowMs - (Date.parse(samples![samples!.length - 1].t) || 0) > 3 * 60000;
+  const lastSampleMs = samples && samples.length > 0 ? Date.parse(samples[samples.length - 1].t) || 0 : 0;
+  const stale = useBars ? nowMs - (last + BAR_MS) > 5 * 60000 : nowMs - lastSampleMs > 3 * 60000;
   const byMin = new Map(candles.map((c) => [c.minute, c]));
   const spikeMarks: { minute: number; pts: number }[] = [];
   for (const c of candles) {
@@ -317,12 +346,14 @@ export function MiniCandles({
   const lastSpikeMin = lastSpikeBarMs !== null ? Math.floor(lastSpikeBarMs / BAR_MS) * BAR_MS : null;
   return (
     <div className="dalila-chart">
-      <svg viewBox={"0 0 " + W + " " + H} role="img" aria-label={"Bougies M5 " + label(sym)}>
+      <svg viewBox={"0 0 " + W + " " + H} role="img" aria-label={"Bougies M1 " + label(sym)}>
         {Array.from({ length: shown }, (_, i) => start + i * BAR_MS)
           .map((mn) => (
             <g key={mn}>
               <line x1={x(mn)} x2={x(mn)} y1={padT} y2={H - padB} className="dalila-grid" />
-              <text x={x(mn)} y={H - 4} className="dalila-axis" textAnchor="middle">{hm(mn)}</text>
+              {Math.round(mn / 60000) % 10 === 0 ? (
+                <text x={x(mn)} y={H - 4} className="dalila-axis" textAnchor="middle">{hm(mn)}</text>
+              ) : null}
             </g>
           ))}
         {Array.from({ length: shown }, (_, i) => start + i * BAR_MS).map((mn, i) => {
@@ -342,6 +373,12 @@ export function MiniCandles({
             </g>
           );
         })}
+        {(() => {
+          const pts = candles
+            .filter((c) => emaByMin.has(c.minute))
+            .map((c) => x(c.minute).toFixed(1) + " " + y(emaByMin.get(c.minute)!).toFixed(1));
+          return pts.length > 1 ? <path d={"M" + pts.join(" L")} className="dalila-ma8-price" /> : null;
+        })()}
         {spikeMarks.map((s) => {
           const c = byMin.get(s.minute)!;
           const yy = boom ? y(c.h) : y(c.l);
@@ -359,7 +396,7 @@ export function MiniCandles({
         )}
       </svg>
       <div className="dalila-chart-legend small muted">
-        {hm(first)} → {hm(last)} · ▲ spike ≥ {RULE_MIN_PTS} pts vu sur le graphique · ┊ dernier spike du robot
+        Bougies M1 · <span className="dalila-ma8-key">— MA 8</span> (EMA 8, clôture M1) · {hm(first)} → {hm(last)} · ▲ spike ≥ {RULE_MIN_PTS} pts vu sur le graphique · ┊ dernier spike du robot
         {stale ? " · prix non à jour" : ""}
       </div>
     </div>
@@ -401,12 +438,14 @@ export default function DalilaPanel({
   markets,
   prices,
   m5bars,
+  m1bars,
   nowMs,
   accountLabel,
 }: {
   markets: DalilaMarket[];
   prices: PriceSamples | null | undefined;
   m5bars?: M5Bars | null;
+  m1bars?: M5Bars | null;
   nowMs: number;
   accountLabel: string;
 }) {
@@ -545,8 +584,8 @@ export default function DalilaPanel({
                 <strong>{label(sym)}</strong>
                 <span className={"dalila-badge tone-" + v.tone}>{v.title}</span>
               </header>
-              <MiniCandles sym={sym} samples={prices?.[sym]} lastSpikeBarMs={lastBar} nowMs={nowMs} />
-              <Ma8Panel sym={sym} bars={m5bars?.[sym]} />
+              <MiniCandles sym={sym} samples={prices?.[sym]} bars={m1bars?.[sym]} lastSpikeBarMs={lastBar} nowMs={nowMs} />
+              <Ma8Panel sym={sym} bars={m1bars?.[sym]} />
               <ul className="dalila-checks">
                 {v.checks.map((c) => (
                   <li key={c.label} className={"chk-" + c.state}>
@@ -562,7 +601,7 @@ export default function DalilaPanel({
         })}
       </div>
       <p className="muted small">
-        Cette page affiche seulement : elle ne passe aucun ordre et ne change aucun réglage. Depuis le 21/12 07:19, l'entrée suit la MA 8. La MA 8 est l'exponentielle période 8 sur la clôture M5, décalage 1, mise à l'échelle de 0 à 100 sur les 50 dernières bougies M5 fermées plus la bougie en cours. Sur Boom, vente dès que la MA 8 était à 80 ou au-dessus et que la bougie M5 en cours la met sous 80. Sur Crash, achat dès que la MA 8 était à 10 ou en dessous et que la bougie en cours la met au-dessus de 10. Le spike ne décide plus l'entrée. Graphiques : bougies M5 reconstruites à partir des prix relevés par le pont environ toutes les 9 secondes (environ 20 dernières minutes) ; un spike très bref peut y être plus petit qu'en réel.
+        Cette page affiche seulement : elle ne passe aucun ordre et ne change aucun réglage. Depuis le 21/12 07:19, l'entrée suit la MA 8. La MA 8 est l'exponentielle période 8 sur la clôture M5, décalage 1, mise à l'échelle de 0 à 100 sur les 50 dernières bougies M5 fermées plus la bougie en cours. Sur Boom, vente dès que la MA 8 était à 80 ou au-dessus et que la bougie M5 en cours la met sous 80. Sur Crash, achat dès que la MA 8 était à 10 ou en dessous et que la bougie en cours la met au-dessus de 10. Le spike ne décide plus l'entrée. Graphiques : bougies M1 de PEI_Observer (60 dernières bougies), avec la MA 8 (EMA 8 sur la clôture M1) tracée sur les bougies ; un spike très bref peut y être plus petit qu'en réel.
       </p>
     </section>
   );
