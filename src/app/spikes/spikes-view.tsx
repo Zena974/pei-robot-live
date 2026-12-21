@@ -47,7 +47,8 @@ const ACCOUNTS = ["6736239", "6002856", "6039575", "6695631"] as const;
 type AccountId = (typeof ACCOUNTS)[number];
 const FALLBACK_LOT: Record<AccountId, number> = { "6736239": 0.03, "6002856": 5, "6039575": 75, "6695631": 0.03 };
 // CDC-171 : comptes marques "En pause" sur la page seulement (aucun effet sur MT5)
-const PAUSED_ACCOUNTS: readonly string[] = ["6736239"];
+// CDC-194 : 6736239 n'est plus marque en pause ; la page affiche "Actif" (affichage seulement, Roland 21/12)
+const PAUSED_ACCOUNTS: readonly string[] = [];
 
 const ORDER = ["BOOM_100", "BOOM_200", "CRASH_100", "CRASH_200"] as const;
 const REF: Record<string, { direction: "VENTE" | "ACHAT"; target: number }> = {
@@ -289,7 +290,7 @@ export default function SpikesPage({ initial = null, renderedAt }: { initial?: S
               >
                 {id}
                 {lot !== null ? " · " + lotLabel(lot) : ""}
-                {PAUSED_ACCOUNTS.includes(id) ? <span className="spike-pause-tag"> · En pause</span> : null}
+                {PAUSED_ACCOUNTS.includes(id) ? <span className="spike-pause-tag"> · En pause</span> : (id === "6736239" ? <span className="spike-active-tag"> · Actif</span> : null)}
               </button>
             );
           })}
@@ -298,6 +299,9 @@ export default function SpikesPage({ initial = null, renderedAt }: { initial?: S
           <span className="badge">lot {fmtLot(headLot, FALLBACK_LOT[selected])} · TP {headTp ?? (isOther ? 63 : 200)} · SL {headSl ?? 0}</span>
           {PAUSED_ACCOUNTS.includes(selected) && (
             <span className="badge warn" title="Compte mis en pause sur cette page seulement ; le robot dans MT5 n'est pas modifié">⏸ En pause</span>
+          )}
+          {selected === "6736239" && !PAUSED_ACCOUNTS.includes(selected) && (
+            <span className="badge ok" title="Robot compteur spike actif (affichage seulement)">● Actif</span>
           )}
           <span className={anyLive ? "badge ok" : "badge warn"}>
             {anyLive ? "Compteurs reçus du robot" : "En attente des fichiers du robot compteur"}

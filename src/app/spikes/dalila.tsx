@@ -601,7 +601,7 @@ export default function DalilaPanel({
         })}
       </div>
       <p className="muted small">
-        Cette page affiche seulement : elle ne passe aucun ordre et ne change aucun réglage. Depuis le 21/12 07:19, l'entrée suit la MA 8. La MA 8 est l'exponentielle période 8 sur la clôture M5, décalage 1, mise à l'échelle de 0 à 100 sur les 50 dernières bougies M5 fermées plus la bougie en cours. Sur Boom, vente dès que la MA 8 était à 80 ou au-dessus et que la bougie M5 en cours la met sous 80. Sur Crash, achat dès que la MA 8 était à 10 ou en dessous et que la bougie en cours la met au-dessus de 10. Le spike ne décide plus l'entrée. Graphiques : bougies M1 de PEI_Observer (60 dernières bougies), avec la MA 8 (EMA 8 sur la clôture M1) tracée sur les bougies ; un spike très bref peut y être plus petit qu'en réel.
+        Cette page affiche seulement : elle ne passe aucun ordre et ne change aucun réglage. Depuis le 21/12 07:19, l'entrée suit la MA 8. La MA 8 est l'exponentielle période 8 sur la clôture M1, décalage 1, mise à l'échelle de 0 à 100 sur les 50 dernières bougies M1 fermées plus la bougie en cours. Sur Boom, vente dès que la MA 8 était à 80 ou au-dessus et que la bougie M1 en cours la met sous 80. Sur Crash, achat dès que la MA 8 était à 10 ou en dessous et que la bougie en cours la met au-dessus de 10. Le spike ne décide plus l'entrée. Graphiques : bougies M1 de PEI_Observer (60 dernières bougies), avec la MA 8 (EMA 8 sur la clôture M1) tracée sur les bougies ; un spike très bref peut y être plus petit qu'en réel.
       </p>
     </section>
   );

@@ -642,3 +642,5 @@ a.chip { text-decoration: none; display: inline-flex; align-items: center; }
 /* CDC-190 : MA 8 (EMA 8) tracee sur les bougies M1 du graphique de prix de /spikes */
 .dalila-chart .dalila-ma8-price { fill: none; stroke: #ffd400; stroke-width: 1.4; stroke-linejoin: round; }
 .dalila-ma8-key { color: #ffd400; font-weight: 600; }
+/* CDC-194 : etiquette "Actif" du compte 6736239 sur /spikes (affichage seulement) */
+.spike-active-tag { color: var(--green); font-weight: 600; }
