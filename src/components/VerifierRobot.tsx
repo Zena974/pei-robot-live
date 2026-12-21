@@ -13,6 +13,7 @@ export function VerifierRobot({
   accountLabel,
   onPlayDialogue,
   dialoguePlaying = false,
+  piLabels = false,
 }: {
   markets: MarketState[];
   trades: TradeRecord[];
@@ -21,6 +22,7 @@ export function VerifierRobot({
   accountLabel?: string;
   onPlayDialogue?: () => void;
   dialoguePlaying?: boolean;
+  piLabels?: boolean;
 }) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const report = alignmentReport(markets);
@@ -89,7 +91,7 @@ export function VerifierRobot({
         ))}
         {report.rows.length === 0 && <p className="muted small">Aucun marché reçu pour le moment.</p>}
       </div>
-      <p className="muted small verifier-rules">Vérifications MACD (12, 26, 9) : 1) sens de la vague · 2) BOOM : pic vers le haut au-dessus du seuil (Boom 100 : 101,5 · Boom 200 : 146,1), CRASH : creux vers le bas sous le seuil (Crash 100 : -100,4 · Crash 200 : -120,0) · 3) croisement MACD/Signal (baissier pour vendre BOOM, haussier pour acheter CRASH). Lot 0,01 · TP 200 points · sans SL.</p>
+      <p className="muted small verifier-rules">Vérifications MACD (12, 26, 9) : 1) sens de la vague · 2) BOOM : pic vers le haut au-dessus du seuil (Boom 100 : 101,5 · Boom 200 : 146,1), CRASH : creux vers le bas sous le seuil (Crash 100 : -100,4 · Crash 200 : -120,0) · 3) croisement MACD/Signal (baissier pour vendre BOOM, haussier pour acheter CRASH). {piLabels ? "PI v1.02 · Lot 0,02 · TP 200 points · pas de stop loss." : "Lot 0,01 · TP 200 points · sans SL."}</p>
 
       <div className="duo-dialogue" aria-label="Dialogue des 2 robots">
         <div className="duo-dialogue-head">

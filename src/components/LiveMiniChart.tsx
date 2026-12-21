@@ -22,7 +22,7 @@ function distance(market: MarketState): number {
   return Number.POSITIVE_INFINITY;
 }
 
-export function LiveMiniChart({ markets, trades }: { markets: MarketState[]; trades: TradeRecord[] }) {
+export function LiveMiniChart({ markets, trades, piLabels = false }: { markets: MarketState[]; trades: TradeRecord[]; piLabels?: boolean }) {
   const available = MARKETS.filter((s) => markets.some((m) => m.symbol === s));
   const closest = useMemo(() => {
     let best: MarketSymbol = "BOOM_200";
@@ -96,7 +96,7 @@ export function LiveMiniChart({ markets, trades }: { markets: MarketState[]; tra
     <div className="minichart">
       <div className="minichart-head">
         <div>
-          <div className="kicker">Graphique en direct — approche de la cassure</div>
+          <div className="kicker">{piLabels ? "Graphique en direct — PI v1.02" : "Graphique en direct — approche de la cassure"}</div>
           <div className="minichart-stats">
             <strong>{symbol}</strong>
             <span>
@@ -107,7 +107,7 @@ export function LiveMiniChart({ markets, trades }: { markets: MarketState[]; tra
             </span>
             <span className={gap < 0 ? "neg" : gap <= 300 ? "warn-text" : ""}>
               Écart <b>{gapText}</b>
-              {gap < 0 ? " · cassure" : ""}
+              {gap < 0 && !piLabels ? " · cassure" : ""}
             </span>
           </div>
         </div>
@@ -145,7 +145,7 @@ export function LiveMiniChart({ markets, trades }: { markets: MarketState[]; tra
           <g>
             <line x1={padL} x2={W - padR} y1={y(niveau)} y2={y(niveau)} stroke="#f2b544" strokeWidth="1.8" strokeDasharray="7 5" />
             <text x={padL + 6} y={y(niveau) - 6} fill="#f2b544" fontSize={width < 640 ? 10 : 12} fontWeight="600">
-              {"Cassure M5 · " + formatPrice(niveau)}
+              {(piLabels ? "Niveau · " : "Cassure M5 · ") + formatPrice(niveau)}
             </text>
           </g>
         )}
@@ -180,7 +180,7 @@ export function LiveMiniChart({ markets, trades }: { markets: MarketState[]; tra
         </text>
       </svg>
       <p className="muted small minichart-legend">
-        {pts.length} points réels MT5 · <span className="lg-price">━ prix Bid</span> · <span className="lg-niv">┄ niveau de cassure M5</span> · points : trades (cyan ouvert, vert TP, rouge SL)
+        {pts.length} points réels MT5 · <span className="lg-price">━ prix Bid</span> · <span className="lg-niv">{piLabels ? "┄ niveau" : "┄ niveau de cassure M5"}</span> · points : trades (cyan ouvert, vert TP, rouge SL)
       </p>
     </div>
   );

@@ -28,6 +28,13 @@ import {
 
 const ALL = "tous";
 
+// Affichage seulement : le compte 6736239 tourne avec PI v1.02 (PEI_BoomCrash_Auto_v102, magic 777562)
+// depuis le 21/12 07:29 (heure de La Reunion). Les libelles affiches pour ce compte reprennent ses conditions,
+// sans modifier la telemetrie ni les robots. Les autres comptes gardent leurs libelles.
+const PI_ACCOUNT = "6736239";
+const PI_NAME = "PI v1.02";
+const PI_CONDITIONS = "lot 0,02 · TP 200 points · pas de stop loss · MACD 12, 26, 9";
+
 type PodcastPhase = "off" | "speaking" | "waiting";
 
 const APP_BUILD = "Radio v13 · Duo MACD Pur";
@@ -734,7 +741,7 @@ export default function HomePage() {
       <header className="topbar">
         <div className="brandrow">
           <div>
-            <div className="kicker">PEI Cassure M5</div>
+            <div className="kicker">{selected === PI_ACCOUNT ? PI_NAME : "PEI Cassure M5"}</div>
             <h1>Agent &amp; Robot Live</h1>
             <p className="muted small">Suivi Roland · heure de La Réunion (UTC+4)</p>
             <p className="muted small" data-build={APP_BUILD}>{APP_BUILD}</p>
@@ -760,7 +767,7 @@ export default function HomePage() {
             <div className="badges">
               <span className={live.connected ? "badge ok" : "badge bad"}>{live.connected ? "Connecté" : "Déconnecté"}</span>
               <span className={live.autoTrading ? "badge ok" : "badge warn"}>{live.autoTrading ? "AutoTrading ON" : "AutoTrading OFF"}</span>
-              <span className="badge">Magic {live.magic}</span>
+              <span className="badge">Magic {selected === PI_ACCOUNT ? 777562 : live.magic}</span>
               <span className="badge">Dernier relevé {formatReunion(current.live.updatedAt)}</span>
             </div>
           </>
@@ -779,7 +786,7 @@ export default function HomePage() {
         )}
 
         <nav className="viewnav" aria-label="Vues">
-          <a className="chip active" href="/">Robot MACD</a>
+          <a className="chip active" href="/">{selected === PI_ACCOUNT ? PI_NAME : "Robot MACD"}</a>
           <a className="chip" href="/spikes">Compteur Spikes</a>
         </nav>
 
@@ -821,6 +828,7 @@ export default function HomePage() {
           speaking={speaking && activeSpeaker === 2}
           activeSpeaker={speaking ? activeSpeaker : null}
           accountLabel={duoAccount ? `Compte ${duoAccount.meta.login}` : undefined}
+          piLabels={(duoAccount?.meta.id ?? "") === PI_ACCOUNT}
           onPlayDialogue={playDialogue}
           dialoguePlaying={dialoguePlaying}
         />
@@ -884,7 +892,7 @@ export default function HomePage() {
             {accounts.map((account) => (
               <article key={account.meta.id}>
                 <strong>{account.meta.label} · {account.meta.login}</strong>
-                <p className="small muted">{account.meta.server} · {account.meta.strategy} · {account.meta.status}</p>
+                <p className="small muted">{account.meta.server} · {account.meta.id === PI_ACCOUNT ? `${PI_NAME} · ${PI_CONDITIONS}` : account.meta.strategy} · {account.meta.status}</p>
                 {account.live.account ? (
                   <p>
                     Solde {formatMoney(account.live.account.balance, account.live.account.currency)} · Équité {formatMoney(account.live.account.equity, account.live.account.currency)} · Flottant {signedMoney(account.live.account.floating, account.live.account.currency)}
@@ -903,8 +911,12 @@ export default function HomePage() {
         <div className="grid-2">
           <AgentPanel account={current} lang={lang} note={note} setNote={setNote} onSubmit={submitNote} busy={busy} />
           <section className="panel">
-            <h2>Robot — les 4 marchés M5</h2>
-            <p className="muted small">{current.meta.strategy} · Magic 778100 · spread maximum 40 pts</p>
+            <h2>{current.meta.id === PI_ACCOUNT ? `${PI_NAME} — les 4 marchés` : "Robot — les 4 marchés M5"}</h2>
+            {current.meta.id === PI_ACCOUNT ? (
+              <p className="muted small">{PI_NAME} (PEI_BoomCrash_Auto_v102) · Magic 777562 · {PI_CONDITIONS}</p>
+            ) : (
+              <p className="muted small">{current.meta.strategy} · Magic 778100 · spread maximum 40 pts</p>
+            )}
             <div className="markets">
               {(current.live.markets.length ? current.live.markets : []).map((market) => {
                 const status = marketStatus(market);
@@ -917,9 +929,13 @@ export default function HomePage() {
                       <strong>{market.symbol}</strong>
                       <span className={market.direction === "VENTE seule" ? "dir-sell" : "dir-buy"}>{market.direction}</span>
                     </header>
-                    <p className="small muted">
-                      TP/SL {market.tp}/{market.sl} pts · lot {formatLot(market.lot)} · M5 · {market.lookback} bougies
-                    </p>
+                    {current.meta.id === PI_ACCOUNT ? (
+                      <p className="small muted">TP 200 pts · pas de stop loss · lot 0,02 · MACD 12, 26, 9</p>
+                    ) : (
+                      <p className="small muted">
+                        TP/SL {market.tp}/{market.sl} pts · lot {formatLot(market.lot)} · M5 · {market.lookback} bougies
+                      </p>
+                    )}
                     <div className="quotes">
                       <div><span className="muted small">Bid</span><div>{formatPrice(market.bid)}</div></div>
                       <div><span className="muted small">Ask</span><div>{formatPrice(market.ask)}</div></div>
@@ -928,16 +944,27 @@ export default function HomePage() {
                     <div className={market.spread > market.spreadMax ? "spreadbar hot" : "spreadbar"} aria-label={`Spread ${market.spread} sur ${market.spreadMax}`}>
                       <i style={{ width: `${spreadRatio}%` }} />
                     </div>
-                    <p className="small">
-                      Cassure : dernier close M5 {formatPrice(market.close1)} · niveau {formatPrice(market.niveau)} · écart {formatPoints(gap)} pts
-                    </p>
+                    {current.meta.id !== PI_ACCOUNT && (
+                      <p className="small">
+                        Cassure : dernier close M5 {formatPrice(market.close1)} · niveau {formatPrice(market.niveau)} · écart {formatPoints(gap)} pts
+                      </p>
+                    )}
+                    {current.meta.id !== PI_ACCOUNT && (
                     <div className="gapbar" aria-label="Proximité de la cassure">
                       <i style={{ width: `${market.positions > 0 || gap < 0 ? 100 : proximity}%` }} />
                     </div>
-                    <div className="badges">
-                      <span className={status === "En attente de cassure" ? "badge" : "badge ok"}>{status}</span>
-                      {approachingBreakout(market) && <span className="badge warn">Approche de la cassure</span>}
-                    </div>
+                    )}
+                    {current.meta.id === PI_ACCOUNT ? (
+                      <div className="badges">
+                        <span className={market.positions > 0 ? "badge ok" : "badge"}>{market.positions > 0 ? "Position ouverte" : "Aucune position ouverte"}</span>
+                        <span className="badge">{PI_NAME}</span>
+                      </div>
+                    ) : (
+                      <div className="badges">
+                        <span className={status === "En attente de cassure" ? "badge" : "badge ok"}>{status}</span>
+                        {approachingBreakout(market) && <span className="badge warn">Approche de la cassure</span>}
+                      </div>
+                    )}
                     <p className="small">Dernière action : {market.derniereAction}</p>
                     {(market.indicatorSeries?.length ?? 0) > 1 && <MacdAdxChart market={market} />}
                   </article>
@@ -958,6 +985,7 @@ export default function HomePage() {
         <LiveMiniChart
           markets={(selected === ALL ? accounts.find((a) => a.meta.id === "6736239") ?? accounts[0] : current)?.live.markets ?? []}
           trades={(selected === ALL ? accounts.find((a) => a.meta.id === "6736239") ?? accounts[0] : current)?.trades ?? []}
+          piLabels={((selected === ALL ? accounts.find((a) => a.meta.id === "6736239") ?? accounts[0] : current)?.meta.id ?? "") === PI_ACCOUNT}
         />
         <div className="chips">
           {["Tous", ...MARKETS].map((market) => (
@@ -1157,8 +1185,17 @@ function AgentPanel({
         <span className="badge">{account.meta.status}</span>
       </div>
       <div className="rules">
+        {account.meta.id === PI_ACCOUNT ? (
+          <>
+            <p><strong>Robot actif.</strong> {PI_NAME} (PEI_BoomCrash_Auto_v102) sur BOOM_100, BOOM_200, CRASH_100 et CRASH_200. Signal MACD 12, 26, 9.</p>
+            <p><strong>Conditions.</strong> Lot 0,02 · TP 200 points · pas de stop loss · MACD 12, 26, 9.</p>
+          </>
+        ) : (
+        <>
         <p><strong>Règles actives.</strong> Cassure M5 sur 12 bougies. BOOM en vente seule : Close[1] &lt; Min(Low[2..13]). CRASH en achat seul : Close[1] &gt; Max(High[2..13]). Une position maximum par marché. Spread maximum 40 points.</p>
         <p><strong>Politique de lot.</strong> 0,01 lot, soit environ 2 USD de risque sur un stop de 200 points et environ 3 USD sur un stop de 300 points. Montée progressive prévue selon la croissance du solde.</p>
+        </>
+        )}
       </div>
       <h3>Commentaires parlés</h3>
       <div className="journal">
