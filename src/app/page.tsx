@@ -33,7 +33,7 @@ const ALL = "tous";
 // sans modifier la telemetrie ni les robots. Les autres comptes gardent leurs libelles.
 const PI_ACCOUNT = "6736239";
 const PI_NAME = "PI v1.02";
-const PI_CONDITIONS = "lot 0,02 · TP 200 points · pas de stop loss · MACD 12, 26, 9";
+const PI_CONDITIONS = "lot 0,02 · TP 200 points · pas de stop loss · M1 · MACD 12, 26, 9";
 
 type PodcastPhase = "off" | "speaking" | "waiting";
 
@@ -911,7 +911,7 @@ export default function HomePage() {
         <div className="grid-2">
           <AgentPanel account={current} lang={lang} note={note} setNote={setNote} onSubmit={submitNote} busy={busy} />
           <section className="panel">
-            <h2>{current.meta.id === PI_ACCOUNT ? `${PI_NAME} — les 4 marchés` : "Robot — les 4 marchés M5"}</h2>
+            <h2>{current.meta.id === PI_ACCOUNT ? `${PI_NAME} — les 4 marchés M1` : "Robot — les 4 marchés M5"}</h2>
             {current.meta.id === PI_ACCOUNT ? (
               <p className="muted small">{PI_NAME} (PEI_BoomCrash_Auto_v102) · Magic 777562 · {PI_CONDITIONS}</p>
             ) : (
@@ -930,7 +930,7 @@ export default function HomePage() {
                       <span className={market.direction === "VENTE seule" ? "dir-sell" : "dir-buy"}>{market.direction}</span>
                     </header>
                     {current.meta.id === PI_ACCOUNT ? (
-                      <p className="small muted">TP 200 pts · pas de stop loss · lot 0,02 · MACD 12, 26, 9</p>
+                      <p className="small muted">TP 200 pts · pas de stop loss · lot 0,02 · M1 · MACD 12, 26, 9</p>
                     ) : (
                       <p className="small muted">
                         TP/SL {market.tp}/{market.sl} pts · lot {formatLot(market.lot)} · M5 · {market.lookback} bougies
@@ -1175,7 +1175,7 @@ function AgentPanel({
   return (
     <section className="panel">
       <h2>Chef de cabinet — Patron des lots &amp; décisions</h2>
-      <p className="muted small">Le petit robot ci-dessus suit les 4 marchés M5 et commente à voix haute.</p>
+      <p className="muted small">{account.meta.id === PI_ACCOUNT ? "Le petit robot ci-dessus suit les 4 marchés M1 et commente à voix haute." : "Le petit robot ci-dessus suit les 4 marchés M5 et commente à voix haute."}</p>
       <div className="badges">
         <span className="badge ok">
           {account.meta.autonomous
@@ -1187,8 +1187,8 @@ function AgentPanel({
       <div className="rules">
         {account.meta.id === PI_ACCOUNT ? (
           <>
-            <p><strong>Robot actif.</strong> {PI_NAME} (PEI_BoomCrash_Auto_v102) sur BOOM_100, BOOM_200, CRASH_100 et CRASH_200. Signal MACD 12, 26, 9.</p>
-            <p><strong>Conditions.</strong> Lot 0,02 · TP 200 points · pas de stop loss · MACD 12, 26, 9.</p>
+            <p><strong>Robot actif.</strong> {PI_NAME} (PEI_BoomCrash_Auto_v102) sur BOOM_100, BOOM_200, CRASH_100 et CRASH_200. Unité de temps M1. Signal MACD 12, 26, 9.</p>
+            <p><strong>Conditions.</strong> Lot 0,02 · TP 200 points · pas de stop loss · M1 · MACD 12, 26, 9.</p>
           </>
         ) : (
         <>
