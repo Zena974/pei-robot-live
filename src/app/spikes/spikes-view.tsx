@@ -466,37 +466,44 @@ export default function SpikesPage({ initial = null, renderedAt }: { initial?: S
           const fmt = (v: number | null) => (v === null ? "—" : Math.round(v).toLocaleString("fr-FR"));
           return (
             <div className={"level-robot pose-" + pose}>
-              <svg viewBox="0 0 140 210" width="132" height="198" aria-hidden="true" role="img">
-                <ellipse cx="70" cy="202" rx="34" ry="5" fill="#0b1220" opacity="0.55" />
-                <path d="M48 78 C46 108 50 128 54 146 L86 146 C90 128 94 108 92 78 C84 72 56 72 48 78 Z" fill="#1c2433" />
-                <path d="M54 80 C60 92 80 92 86 80 L84 74 C76 78 64 78 56 74 Z" fill="#f3d2c4" />
-                <path d="M58 86 L70 104 L82 86" fill="none" stroke="#e7c3a4" strokeWidth="1.4" />
-                <path d="M50 146 L46 196 L62 196 L66 150 Z" fill="#151b28" />
-                <path d="M90 146 L94 196 L78 196 L74 150 Z" fill="#151b28" />
-                <path d="M44 196 L64 196 L64 202 L40 202 Z" fill="#c9a227" />
-                <path d="M76 196 L96 196 L100 202 L76 202 Z" fill="#c9a227" />
+              <svg className="level-robot-figure" viewBox="0 0 140 210" width="140" height="210" aria-hidden="true">
+                <ellipse cx="70" cy="202" rx="36" ry="5" fill="#0b1220" opacity="0.55" />
+                <g className="robot-body">
+                <path d="M46 80 C42 112 48 132 52 148 L88 148 C92 132 98 112 94 80 C84 70 56 70 46 80 Z" fill="#c2416a" />
+                <path d="M58 78 C64 94 76 94 82 78 L80 72 C74 78 66 78 60 72 Z" fill="#c9845a" />
+                <path d="M52 148 L44 196 L64 196 L68 152 Z" fill="#1f3b6b" />
+                <path d="M88 148 L96 196 L76 196 L72 152 Z" fill="#1f3b6b" />
+                <path d="M42 196 L66 196 L66 203 L38 203 Z" fill="#e0b13a" />
+                <path d="M74 196 L98 196 L102 203 L74 203 Z" fill="#e0b13a" />
                 <g className="robot-arm left">
-                  <path d="M48 80 C34 92 30 112 32 132" fill="none" stroke="#f0cbb8" strokeWidth="9" strokeLinecap="round" />
-                  <circle cx="32" cy="134" r="5" fill="#f0cbb8" />
+                  <path d="M47 82 C30 96 26 116 30 136" fill="none" stroke="#c9845a" strokeWidth="10" strokeLinecap="round" />
+                  <circle cx="30" cy="138" r="5.5" fill="#c9845a" />
                 </g>
                 <g className="robot-arm right">
-                  <path d="M92 80 C106 92 110 112 108 132" fill="none" stroke="#f0cbb8" strokeWidth="9" strokeLinecap="round" />
-                  <circle cx="108" cy="134" r="5" fill="#f0cbb8" />
+                  <path d="M93 82 C110 96 114 116 110 136" fill="none" stroke="#c9845a" strokeWidth="10" strokeLinecap="round" />
+                  <circle cx="110" cy="138" r="5.5" fill="#c9845a" />
                 </g>
-                <rect x="64" y="62" width="12" height="14" rx="5" fill="#e8b9a4" />
-                <ellipse cx="70" cy="42" rx="22" ry="26" fill="#f6d5c6" />
-                <path d="M48 40 C46 16 94 14 94 42 C88 28 80 24 70 24 C58 24 52 30 48 40 Z" fill="#1a120e" />
-                <path d="M48 36 C42 48 44 62 50 70" fill="none" stroke="#1a120e" strokeWidth="7" strokeLinecap="round" />
-                <path d="M92 36 C98 48 96 62 90 70" fill="none" stroke="#1a120e" strokeWidth="7" strokeLinecap="round" />
-                <path d="M46 40 C58 34 82 34 96 40" fill="none" stroke="#d4af37" strokeWidth="2.2" />
-                <rect x="49" y="36" width="18" height="12" rx="4" fill="#10202c" stroke="#7cf0ff" strokeWidth="1.3" />
-                <rect x="73" y="36" width="18" height="12" rx="4" fill="#10202c" stroke="#7cf0ff" strokeWidth="1.3" />
-                <path d="M67 42 H73" stroke="#7cf0ff" strokeWidth="1.3" />
-                <ellipse className="robot-eye" cx="58" cy="42" rx="2.4" ry="3" fill="#7cf0ff" />
-                <ellipse className="robot-eye" cx="82" cy="42" rx="2.4" ry="3" fill="#7cf0ff" />
-                <path d="M62 56 Q70 62 78 56" fill="none" stroke="#c46b6b" strokeWidth="1.8" strokeLinecap="round" />
-                <circle cx="54" cy="52" r="2.2" fill="#e7a0a0" opacity="0.7" />
-                <circle cx="86" cy="52" r="2.2" fill="#e7a0a0" opacity="0.7" />
+                <rect x="63" y="60" width="14" height="16" rx="6" fill="#c9845a" />
+                <ellipse cx="70" cy="40" rx="23" ry="27" fill="#d4926a" />
+                <path d="M47 38 C44 12 96 10 95 40 C90 24 80 20 70 20 C56 20 50 26 47 38 Z" fill="#2a1810" />
+                <path d="M47 34 C40 50 42 66 50 74" fill="none" stroke="#2a1810" strokeWidth="8" strokeLinecap="round" />
+                <path d="M93 34 C100 50 98 66 90 74" fill="none" stroke="#2a1810" strokeWidth="8" strokeLinecap="round" />
+                <path d="M45 38 C58 31 84 31 97 38" fill="none" stroke="#f0c14b" strokeWidth="2.4" />
+                <rect x="48" y="34" width="19" height="13" rx="4" fill="#123044" stroke="#5ee0ff" strokeWidth="1.4" />
+                <rect x="73" y="34" width="19" height="13" rx="4" fill="#123044" stroke="#5ee0ff" strokeWidth="1.4" />
+                <path d="M67 40 H73" stroke="#5ee0ff" strokeWidth="1.4" />
+                <g className="robot-eye">
+                  <ellipse cx="57.5" cy="40.5" rx="3" ry="3.4" fill="#e8fbff" />
+                  <circle cx="58.2" cy="41" r="1.6" fill="#147a96" />
+                </g>
+                <g className="robot-eye">
+                  <ellipse cx="82.5" cy="40.5" rx="3" ry="3.4" fill="#e8fbff" />
+                  <circle cx="83.2" cy="41" r="1.6" fill="#147a96" />
+                </g>
+                <path d="M60 55 Q70 64 80 55" fill="none" stroke="#a33b45" strokeWidth="2.2" strokeLinecap="round" />
+                <circle cx="53" cy="50" r="3" fill="#e07a6a" opacity="0.85" />
+                <circle cx="87" cy="50" r="3" fill="#e07a6a" opacity="0.85" />
+                </g>
               </svg>
               <p className="level-robot-say">{phrase}</p>
               <button
