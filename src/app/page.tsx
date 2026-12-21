@@ -190,6 +190,11 @@ export default function HomePage() {
     selectedRef.current = selected;
   }, [selected]);
 
+  // Titre de l'onglet : PI v1.02 quand le compte 6736239 est affiche (affichage seulement).
+  useEffect(() => {
+    document.title = selected === PI_ACCOUNT ? "PI v1.02 — Agent & Robot Live" : "PEI Cassure M5 — Agent & Robot Live";
+  }, [selected]);
+
   useEffect(() => {
     try {
       const saved = localStorage.getItem("pei-voix-dits");

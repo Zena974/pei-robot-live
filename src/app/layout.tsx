@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "PEI Cassure M5 — Agent & Robot Live",
+  title: "PI v1.02 — Agent & Robot Live",
   description: "Suivi en direct de l'agent Chef de cabinet et du robot PEI_CassureM5_Auto_v100.",
   applicationName: "PEI Robot Live",
   manifest: "/manifest.json",
