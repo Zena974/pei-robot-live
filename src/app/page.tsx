@@ -6,6 +6,7 @@ import { approachingBreakout, breakoutGap, marketStatus } from "@/lib/strategy";
 import type { AccountBundle, AccountRecord, TelemetryResponse, TradeRecord } from "@/lib/types";
 import { MARKETS } from "@/lib/types";
 import { formatReunion, formatReunionShort, isStale } from "@/lib/time";
+import { PausePlayControl } from "@/components/PausePlayControl";
 import { LiveMiniChart } from "@/components/LiveMiniChart";
 import { MacdAdxChart } from "@/components/MacdAdxChart";
 import { M1PriceMa8Chart } from "@/components/M1PriceMa8Chart";
@@ -816,6 +817,9 @@ export default function HomePage() {
           <a className="chip active" href="/">{selected === PI_ACCOUNT ? PI_NAME : "Robot MACD"}</a>
           <a className="chip" href="/spikes">Compteur Spikes</a>
         </nav>
+
+        {/* CDC-195 : boutons PAUSE / PLAY du PI seulement (jamais Cassure M5), affiches sur la vue d'un compte, pas sur Tous les comptes ni sur /spikes */}
+        {selected !== ALL && <PausePlayControl robot="pi" />}
 
         <div className="actions">
           <button className="btn primary" onClick={() => refresh(true)}>Actualiser maintenant</button>
