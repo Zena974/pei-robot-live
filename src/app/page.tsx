@@ -749,7 +749,7 @@ export default function HomePage() {
             <div className="kicker">{selected === PI_ACCOUNT ? PI_NAME : "PEI Cassure M5"}</div>
             <h1>Agent &amp; Robot Live</h1>
             <p className="muted small">Suivi Roland · heure de La Réunion (UTC+4)</p>
-            <p className="muted small" data-build={APP_BUILD}>{APP_BUILD}</p>
+            <p className="muted small" data-build={APP_BUILD}>{selected === PI_ACCOUNT ? "PI v1.02 · lot 0,02 · TP 200 points · pas de stop loss · M1 · MACD 12, 26, 9" : APP_BUILD}</p>
           </div>
           <div className="live" aria-live="polite">
             <span className={stale ? "dot stale" : "dot"} />

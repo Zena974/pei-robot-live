@@ -5,6 +5,12 @@ import { alignmentReport, buildDialogueTurns, fmt1, verifierVerdict } from "@/li
 import type { MarketState, TradeRecord } from "@/lib/types";
 
 /** Radio v10 · Dialogue Duo : 2e robot « Vérificateur MACD (12, 26, 9) » (chien cyber) avec bouche animée synchronisée à sa parole. */
+// Affichage seulement : dialogue affiche pour le compte 6736239, aligne sur PI v1.02 (aucun signal ajoute).
+const PI_DIALOGUE: { who: 1 | 2; text: string }[] = [
+  { who: 1, text: "PI v1.02 sur les 4 marchés en M1 : lot 0,02, TP 200 points, pas de stop loss." },
+  { who: 2, text: "PI v1.02 · MACD 12, 26, 9 · lot 0,02 · TP 200 points · pas de stop loss · M1." },
+];
+
 export function VerifierRobot({
   markets,
   trades,
@@ -69,13 +75,17 @@ export function VerifierRobot({
         </div>
         <div className="verifier-copy">
           <div className="kicker">
-            2e Robot · Vérificateur MACD (12, 26, 9)
+            {piLabels ? "2e Robot · PI v1.02 · MACD (12, 26, 9)" : "2e Robot · Vérificateur MACD (12, 26, 9)"}
             {speaking && <span className="speaking-tag">🗣️ En train de parler</span>}
           </div>
-          <p className="muted small">Rôle : confirme au 1er robot le signal MACD (pic/creux + croisement){accountLabel ? ` · ${accountLabel}` : ""}</p>
-          <span className={`verifier-pill ${verdict.tone}`} aria-live="polite">{verdict.pill}</span>
-          <p className="verifier-msg">{verdict.message}</p>
-          {verdict.details.map((d) => (
+          {piLabels ? (
+            <p className="muted small">PI v1.02 (PEI_BoomCrash_Auto_v102) · lot 0,02 · TP 200 points · pas de stop loss · M1 · MACD 12, 26, 9{accountLabel ? ` · ${accountLabel}` : ""}</p>
+          ) : (
+            <p className="muted small">Rôle : confirme au 1er robot le signal MACD (pic/creux + croisement){accountLabel ? ` · ${accountLabel}` : ""}</p>
+          )}
+          <span className={`verifier-pill ${verdict.tone}`} aria-live="polite">{piLabels ? "PI v1.02 · MACD 12, 26, 9" : verdict.pill}</span>
+          <p className="verifier-msg">{piLabels ? "Conditions PI v1.02 : lot 0,02 · TP 200 points · pas de stop loss · M1 · MACD 12, 26, 9." : verdict.message}</p>
+          {!piLabels && verdict.details.map((d) => (
             <p className="small verifier-detail" key={d}>{d}</p>
           ))}
         </div>
@@ -83,15 +93,28 @@ export function VerifierRobot({
 
       <div className="verifier-markets" aria-label="Alignement des 4 marchés">
         {report.rows.map((r) => (
-          <div className={`vm ${r.aligned ? "ok" : "wait"}`} key={r.symbol} title={r.known ? `${r.side === "VENTE" ? "Pic" : "Creux"} MACD ${fmt1(r.waveExtreme)} · seuil ${r.side === "VENTE" ? "" : "-"}${fmt1(r.threshold)}` : "Données pas encore reçues"}>
-            <strong>{r.aligned ? "✅" : "⏳"} {r.symbol}</strong>
-            <span>{r.side === "VENTE" ? "Vente" : "Achat"} · {r.known ? `${r.passed}/3` : "—"}</span>
-            <span className="muted">{r.side === "VENTE" ? "Pic" : "Creux"} {fmt1(r.waveExtreme)}</span>
+          <div className={`vm ${piLabels ? "wait" : r.aligned ? "ok" : "wait"}`} key={r.symbol} title={piLabels ? "PI v1.02 · lot 0,02 · TP 200 points · pas de stop loss · M1 · MACD 12, 26, 9" : r.known ? `${r.side === "VENTE" ? "Pic" : "Creux"} MACD ${fmt1(r.waveExtreme)} · seuil ${r.side === "VENTE" ? "" : "-"}${fmt1(r.threshold)}` : "Données pas encore reçues"}>
+            <strong>{piLabels ? r.symbol : `${r.aligned ? "✅" : "⏳"} ${r.symbol}`}</strong>
+            {piLabels ? (
+              <>
+                <span>PI v1.02 · lot 0,02</span>
+                <span className="muted">TP 200 points · pas de stop loss · M1</span>
+              </>
+            ) : (
+              <>
+                <span>{r.side === "VENTE" ? "Vente" : "Achat"} · {r.known ? `${r.passed}/3` : "—"}</span>
+                <span className="muted">{r.side === "VENTE" ? "Pic" : "Creux"} {fmt1(r.waveExtreme)}</span>
+              </>
+            )}
           </div>
         ))}
         {report.rows.length === 0 && <p className="muted small">Aucun marché reçu pour le moment.</p>}
       </div>
-      <p className="muted small verifier-rules">Vérifications MACD (12, 26, 9) : 1) sens de la vague · 2) BOOM : pic vers le haut au-dessus du seuil (Boom 100 : 101,5 · Boom 200 : 146,1), CRASH : creux vers le bas sous le seuil (Crash 100 : -100,4 · Crash 200 : -120,0) · 3) croisement MACD/Signal (baissier pour vendre BOOM, haussier pour acheter CRASH). {piLabels ? "PI v1.02 · Lot 0,02 · TP 200 points · pas de stop loss." : "Lot 0,01 · TP 200 points · sans SL."}</p>
+      {piLabels ? (
+        <p className="muted small verifier-rules">PI v1.02 sur BOOM_100, BOOM_200, CRASH_100 et CRASH_200 · Lot 0,02 · TP 200 points · pas de stop loss · M1 · MACD 12, 26, 9.</p>
+      ) : (
+        <p className="muted small verifier-rules">Vérifications MACD (12, 26, 9) : 1) sens de la vague · 2) BOOM : pic vers le haut au-dessus du seuil (Boom 100 : 101,5 · Boom 200 : 146,1), CRASH : creux vers le bas sous le seuil (Crash 100 : -100,4 · Crash 200 : -120,0) · 3) croisement MACD/Signal (baissier pour vendre BOOM, haussier pour acheter CRASH). Lot 0,01 · TP 200 points · sans SL.</p>
+      )}
 
       <div className="duo-dialogue" aria-label="Dialogue des 2 robots">
         <div className="duo-dialogue-head">
@@ -106,7 +129,7 @@ export function VerifierRobot({
             </button>
           )}
         </div>
-        {turns.map((t, i) => (
+        {(piLabels ? PI_DIALOGUE : turns).map((t, i) => (
           <div className={`duo-turn who-${t.who}${activeSpeaker === t.who ? " is-active" : ""}`} key={i}>
             <img className="duo-avatar" src={t.who === 1 ? "/avatar-trader-974.jpg" : "/robot-verificateur.jpg"} alt="" aria-hidden="true" />
             <div className="duo-bubble">
