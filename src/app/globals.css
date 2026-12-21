@@ -660,3 +660,13 @@ a.chip { text-decoration: none; display: inline-flex; align-items: center; }
 .level-alerts h2 { font-size: 18px; margin: 0; }
 .level-alert { display: grid; gap: 2px; border-top: 1px solid var(--line); padding-top: 8px; font-size: 14px; }
 .level-alert.hit { color: var(--green); }
+.level-robot { display: grid; justify-items: center; gap: 6px; text-align: center; }
+.level-robot-say { margin: 0; font-size: 13px; }
+.level-daily { display: grid; gap: 2px; font-size: 12px; color: var(--muted, #9aa8b8); }
+.robot-arm { transform-box: fill-box; transform-origin: top center; transition: transform 0.4s ease; }
+.pose-up .robot-arm.left { transform: rotate(140deg); }
+.pose-up .robot-arm.right { transform: rotate(-140deg); }
+.pose-down .robot-arm.left { transform: rotate(18deg); }
+.pose-down .robot-arm.right { transform: rotate(-18deg); }
+.pose-scan .robot-eye { animation: scan-eye 1.6s ease-in-out infinite; }
+@keyframes scan-eye { 0%, 100% { transform: translateX(-2px); } 50% { transform: translateX(2px); } }

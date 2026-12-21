@@ -434,6 +434,82 @@ export default function SpikesPage({ initial = null, renderedAt }: { initial?: S
       <aside className="level-alerts" aria-label="Alertes de niveau">
         <h2>Alertes de niveau</h2>
         <p className="muted small">À côté du compteur. Affichage seulement, le robot n’est pas modifié.</p>
+        {(() => {
+          const rows = ORDER.map((sym) => {
+            const boom = sym.startsWith("BOOM");
+            const level = boom ? (sym === "BOOM_100" ? 1468735 : 1384078) : (sym === "CRASH_100" ? 296107 : 511141);
+            const bars = m1bars?.[sym] ?? [];
+            let touched = false;
+            let dayHigh: number | null = null;
+            let dayLow: number | null = null;
+            const today = dateReu(nowMs);
+            for (const b of bars) {
+              if (boom ? b[2] >= level : b[3] <= level) touched = true;
+              const d = new Date(b[0] + 4 * 3600 * 1000);
+              const key = [String(d.getUTCDate()).padStart(2, "0"), String(d.getUTCMonth() + 1).padStart(2, "0"), d.getUTCFullYear()].join("/");
+              if (key !== today) continue;
+              dayHigh = dayHigh === null ? b[2] : Math.max(dayHigh, b[2]);
+              dayLow = dayLow === null ? b[3] : Math.min(dayLow, b[3]);
+            }
+            const last = bars.length ? bars[bars.length - 1] : null;
+            const price = last ? last[4] : null;
+            return { sym, boom, level, touched, dayHigh, dayLow, price };
+          });
+          const highHit = rows.some((r) => r.boom && r.touched);
+          const lowHit = rows.some((r) => !r.boom && r.touched);
+          const pose = highHit ? "up" : lowHit ? "down" : "scan";
+          const phrase = highHit
+            ? "Un plus haut est atteint."
+            : lowHit
+              ? "Un plus bas est atteint."
+              : "Je scanne les niveaux. Aucun plus haut ni plus bas de la liste n’est atteint.";
+          const fmt = (v: number | null) => (v === null ? "—" : Math.round(v).toLocaleString("fr-FR"));
+          return (
+            <div className={"level-robot pose-" + pose}>
+              <svg viewBox="0 0 120 150" width="110" height="138" aria-hidden="true">
+                <rect x="38" y="8" width="44" height="34" rx="10" fill="#d7dee8" stroke="#8ea0b5" />
+                <rect x="44" y="18" width="32" height="12" rx="6" fill="#1b2838" />
+                <circle className="robot-eye" cx="52" cy="24" r="3.2" fill="#5ee0ff" />
+                <circle className="robot-eye" cx="68" cy="24" r="3.2" fill="#5ee0ff" />
+                <path d="M42 24 H78" stroke="#7cf0ff" strokeWidth="1.2" opacity="0.8" />
+                <rect x="34" y="46" width="52" height="46" rx="10" fill="#c5d0dc" stroke="#8ea0b5" />
+                <circle cx="60" cy="68" r="7" fill="#243447" />
+                <g className="robot-arm left">
+                  <rect x="18" y="50" width="14" height="36" rx="7" fill="#b7c4d2" stroke="#8ea0b5" />
+                </g>
+                <g className="robot-arm right">
+                  <rect x="88" y="50" width="14" height="36" rx="7" fill="#b7c4d2" stroke="#8ea0b5" />
+                </g>
+                <rect x="42" y="96" width="14" height="32" rx="6" fill="#b7c4d2" stroke="#8ea0b5" />
+                <rect x="64" y="96" width="14" height="32" rx="6" fill="#b7c4d2" stroke="#8ea0b5" />
+              </svg>
+              <p className="level-robot-say">{phrase}</p>
+              <button
+                type="button"
+                className="chip"
+                onClick={() => {
+                  const daily = rows.map((r) => r.sym.replace("_", " ") + ", haut du jour " + fmt(r.dayHigh) + ", bas du jour " + fmt(r.dayLow)).join(". ");
+                  const text = phrase + " Aujourd’hui : " + daily + ".";
+                  try {
+                    window.speechSynthesis.cancel();
+                    const u = new SpeechSynthesisUtterance(text);
+                    u.lang = "fr-FR";
+                    window.speechSynthesis.speak(u);
+                  } catch {
+                    /* ignore */
+                  }
+                }}
+              >
+                Faire parler le petit robot
+              </button>
+              <div className="level-daily">
+                {rows.map((r) => (
+                  <span key={r.sym}>{r.sym.replace("_", " ")} · haut du jour {fmt(r.dayHigh)} · bas du jour {fmt(r.dayLow)}</span>
+                ))}
+              </div>
+            </div>
+          );
+        })()}
         {ORDER.map((sym) => {
           const boom = sym.startsWith("BOOM");
           const level = boom
