@@ -8,6 +8,7 @@ import { MARKETS } from "@/lib/types";
 import { formatReunion, formatReunionShort, isStale } from "@/lib/time";
 import { LiveMiniChart } from "@/components/LiveMiniChart";
 import { MacdAdxChart } from "@/components/MacdAdxChart";
+import { M1PriceMa8Chart } from "@/components/M1PriceMa8Chart";
 import { VerifierRobot } from "@/components/VerifierRobot";
 import { R1_MARK, R2_MARK, splitBySpeaker, stripAdxMentions, stripSpeakerMarks } from "@/lib/alignment";
 import { RobotMascot, type AvatarMode, type RobotMood } from "@/components/RobotMascot";
@@ -144,6 +145,27 @@ export default function HomePage() {
   const [data, setData] = useState<TelemetryResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<string>("6736239");
+  // CDC-191 : bougies M1 publiees pour l'affichage (/api/spikes, m1_bars), pour le graphique de prix des cartes du compte 6736239
+  const [m1Bars, setM1Bars] = useState<Record<string, [number, number, number, number, number][]>>({});
+  useEffect(() => {
+    let stop = false;
+    const load = async () => {
+      try {
+        const res = await fetch("/api/spikes", { cache: "no-store" });
+        if (!res.ok) return;
+        const payload = (await res.json()) as { m1_bars?: Record<string, [number, number, number, number, number][]> | null };
+        if (!stop && payload.m1_bars) setM1Bars(payload.m1_bars);
+      } catch {
+        // affichage seulement : on garde les dernieres bougies recues
+      }
+    };
+    void load();
+    const id = window.setInterval(() => void load(), 10000);
+    return () => {
+      stop = true;
+      window.clearInterval(id);
+    };
+  }, []);
   const [marketFilter, setMarketFilter] = useState<string>("Tous");
   const [voiceOn, setVoiceOn] = useState(false);
   const [voiceReady, setVoiceReady] = useState(false);
@@ -971,6 +993,7 @@ export default function HomePage() {
                       </div>
                     )}
                     <p className="small">Dernière action : {market.derniereAction}</p>
+                    {current.meta.id === PI_ACCOUNT && <M1PriceMa8Chart sym={market.symbol} bars={m1Bars[market.symbol]} />}
                     {(market.indicatorSeries?.length ?? 0) > 1 && <MacdAdxChart market={market} />}
                   </article>
                 );
