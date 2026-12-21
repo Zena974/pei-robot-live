@@ -652,3 +652,11 @@ a.chip { text-decoration: none; display: inline-flex; align-items: center; }
 .pause-buttons .btn { min-width: 120px; font-size: 1.05rem; padding: 10px 18px; }
 .pause-buttons .btn:disabled { opacity: 0.45; cursor: default; }
 .pause-btn { background: #b45309; color: #fff; border-color: #b45309; }
+
+/* Alertes de niveau a cote du compteur de spikes, affichage seulement */
+.spike-beside { display: grid; gap: 12px; grid-template-columns: 1fr; align-items: start; }
+@media (min-width: 980px) { .spike-beside { grid-template-columns: minmax(0, 1fr) 280px; } }
+.level-alerts { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 14px; display: grid; gap: 10px; }
+.level-alerts h2 { font-size: 18px; margin: 0; }
+.level-alert { display: grid; gap: 2px; border-top: 1px solid var(--line); padding-top: 8px; font-size: 14px; }
+.level-alert.hit { color: var(--green); }

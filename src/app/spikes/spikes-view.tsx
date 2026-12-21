@@ -347,6 +347,7 @@ export default function SpikesPage({ initial = null, renderedAt }: { initial?: S
       {/* CDC-195 : boutons PAUSE / PLAY du compteur de spikes (bloque seulement les nouveaux trades) */}
       <PausePlayControl robot="spike" />
 
+      <div className="spike-beside">
       <section className="spike-grid">
         {ORDER.map((sym) => {
           const m = bySymbol.get(sym);
@@ -430,6 +431,34 @@ export default function SpikesPage({ initial = null, renderedAt }: { initial?: S
           );
         })}
       </section>
+      <aside className="level-alerts" aria-label="Alertes de niveau">
+        <h2>Alertes de niveau</h2>
+        <p className="muted small">À côté du compteur. Affichage seulement, le robot n’est pas modifié.</p>
+        {ORDER.map((sym) => {
+          const boom = sym.startsWith("BOOM");
+          const level = boom
+            ? (sym === "BOOM_100" ? 1468735 : 1384078)
+            : (sym === "CRASH_100" ? 296107 : 511141);
+          const bars = m1bars?.[sym] ?? [];
+          const last = bars.length ? bars[bars.length - 1] : null;
+          const price = last ? last[4] : null;
+          let touched = false;
+          for (const b of bars) {
+            if (boom ? b[2] >= level : b[3] <= level) touched = true;
+          }
+          const dist = price === null ? null : (boom ? level - price : price - level);
+          const fmt = (v: number) => Math.round(v).toLocaleString("fr-FR");
+          return (
+            <div key={sym} className={"level-alert " + (touched ? "hit" : "")}>
+              <strong>{sym.replace("_", " ")}</strong>
+              <span>{boom ? "Plus haut" : "Plus bas"} {fmt(level)}</span>
+              <span>Prix {price === null ? "—" : fmt(price)}</span>
+              <span>{dist === null ? "" : dist <= 0 ? "Niveau atteint" : "Écart " + fmt(dist)}</span>
+            </div>
+          );
+        })}
+      </aside>
+      </div>
       <p className="muted small">Seuils de référence : moyenne des spikes par jour sur 50 semaines de 2026 (BOOM 100 : 103,3 · BOOM 200 : 161,1 · CRASH 100 : 103,8 · CRASH 200 : 163,3). Compteur remis à zéro à minuit, heure de La Réunion.</p>
     </main>
   );
