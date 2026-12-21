@@ -489,15 +489,76 @@ export default function SpikesPage({ initial = null, renderedAt }: { initial?: S
                 className="chip"
                 onClick={() => {
                   const daily = rows.map((r) => r.sym.replace("_", " ") + ", haut du jour " + fmt(r.dayHigh) + ", bas du jour " + fmt(r.dayLow)).join(". ");
-                  const text = phrase + " Aujourd’hui : " + daily + ".";
-                  try {
-                    window.speechSynthesis.cancel();
-                    const u = new SpeechSynthesisUtterance(text);
-                    u.lang = "fr-FR";
-                    window.speechSynthesis.speak(u);
-                  } catch {
-                    /* ignore */
-                  }
+                  const speak = (text: string) => {
+                    try {
+                      window.speechSynthesis.cancel();
+                      const u = new SpeechSynthesisUtterance(text);
+                      u.lang = "fr-FR";
+                      u.pitch = 0.35;
+                      u.rate = 0.85;
+                      const voices = window.speechSynthesis.getVoices();
+                      const deep = voices.find((v) => v.lang.toLowerCase().startsWith("fr") && /male|homme|thomas|nicolas|paul/i.test(v.name));
+                      const fr = deep ?? voices.find((v) => v.lang.toLowerCase().startsWith("fr"));
+                      if (fr) u.voice = fr;
+                      window.speechSynthesis.speak(u);
+                    } catch {
+                      /* ignore */
+                    }
+                  };
+                  const tone = (up: boolean) => new Promise<void>((resolve) => {
+                    try {
+                      const ctx = new AudioContext();
+                      const osc = ctx.createOscillator();
+                      const gain = ctx.createGain();
+                      osc.type = "sawtooth";
+                      const t0 = ctx.currentTime;
+                      osc.frequency.setValueAtTime(up ? 180 : 820, t0);
+                      osc.frequency.exponentialRampToValueAtTime(up ? 820 : 180, t0 + 0.8);
+                      gain.gain.setValueAtTime(0.0001, t0);
+                      gain.gain.exponentialRampToValueAtTime(0.18, t0 + 0.05);
+                      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.85);
+                      osc.connect(gain);
+                      gain.connect(ctx.destination);
+                      osc.start(t0);
+                      osc.stop(t0 + 0.9);
+                      osc.onended = () => { void ctx.close(); resolve(); };
+                    } catch {
+                      resolve();
+                    }
+                  });
+                  const todayIso = (() => {
+                    const d = new Date(nowMs + 4 * 3600 * 1000);
+                    return d.getUTCFullYear() + "-" + String(d.getUTCMonth() + 1).padStart(2, "0") + "-" + String(d.getUTCDate()).padStart(2, "0");
+                  })();
+                  void (async () => {
+                    let money = "";
+                    try {
+                      const res = await fetch("/api/telemetry", { cache: "no-store" });
+                      if (res.ok) {
+                        const data = (await res.json()) as {
+                          accounts?: { meta?: { login?: string; id?: string }; trades?: { time?: string; pnl?: number | null; status?: string }[]; live?: { account?: { floating?: number | string | null } } }[];
+                        };
+                        const acc = data.accounts?.find((a) => a.meta?.login === selected || a.meta?.id === selected);
+                        const closed = (acc?.trades ?? []).filter((t) => String(t.time ?? "").startsWith(todayIso) && t.status !== "Ouvert" && typeof t.pnl === "number");
+                        const flo = num(shownAccount?.floating) ?? num(acc?.live?.account?.floating) ?? 0;
+                        if (closed.length) {
+                          const day = closed.reduce((sum, t) => sum + (t.pnl ?? 0), 0) + flo;
+                          if (day > 0) money = "Salut, on a gagné de l’argent aujourd’hui. ";
+                          else if (day < 0) money = "Salut, on est en train de perdre aujourd’hui. ";
+                        }
+                      }
+                    } catch {
+                      /* ignore */
+                    }
+                    if (highHit) await tone(true);
+                    else if (lowHit) await tone(false);
+                    else {
+                      await tone(true);
+                      await tone(false);
+                    }
+                    const alert = highHit || lowHit ? "Attention, danger. " : "";
+                    speak(money + alert + phrase + " Aujourd’hui : " + daily + ".");
+                  })();
                 }}
               >
                 Faire parler le petit robot
