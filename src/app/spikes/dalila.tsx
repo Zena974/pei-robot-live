@@ -181,8 +181,9 @@ export function validateMarket(sym: string, m: DalilaMarket | undefined, nowMs: 
 
 // CDC-186 : graphiques en bougies M5 (Roland 20/12 18:59)
 // CDC-190 : graphiques en bougies M1 comme PI v1.02 (Roland 21/12 07:42), affichage seulement
-const BAR_MS = 1 * 60000;
-const M1_SHOWN = 60; // nombre de bougies M1 affichees
+// CDC-201 : graphiques remis en bougies M5 comme le robot PEI_SpikeCounter_v100 (MA 8 M5), affichage seulement (Roland 23/12)
+const BAR_MS = 5 * 60000;
+const M5_SHOWN = 60; // nombre de bougies M5 affichees
 type Candle = { minute: number; o: number; h: number; l: number; c: number };
 
 export function toCandles(samples: PriceSample[] | undefined): Candle[] {
@@ -239,7 +240,7 @@ export function Ma8Panel({ sym, bars }: { sym: string; bars: [number, number, nu
   const padT = 6;
   const padB = 14;
   if (levels.length === 0) {
-    return <div className="dalila-chart empty small muted">MA 8 : historique M1 pas encore reçu pour {label(sym)}</div>;
+    return <div className="dalila-chart empty small muted">MA 8 : historique M5 pas encore reçu pour {label(sym)}</div>;
   }
   const shown = levels.slice(-60);
   const n = shown.length;
@@ -268,7 +269,7 @@ export function Ma8Panel({ sym, bars }: { sym: string; bars: [number, number, nu
         <path d={path} className="dalila-ma8-line" />
       </svg>
       <div className="dalila-chart-legend small muted">
-        MA 8 jaune (EMA 8, clôture, M1, décalage 1) · échelle 0-100 sur 50 bougies M1 fermées + bougie en cours · niveau actuel {lastLv.toFixed(1)}
+        MA 8 jaune (EMA 8, clôture, M5, décalage 1) · échelle 0-100 sur 50 bougies M5 fermées + bougie en cours · niveau actuel {lastLv.toFixed(1)}
       </div>
     </div>
   );
@@ -288,7 +289,7 @@ export function MiniCandles({
   nowMs: number;
 }) {
   const boom = sym.startsWith("BOOM");
-  // CDC-190 : bougies M1 de PEI_Observer si recues, sinon prix releves agreges en M1
+  // CDC-201 : bougies M5 (PEI_Observer M1 agrege M5 par le pont) si recues, sinon prix releves agreges en M5
   const useBars = Boolean(bars && bars.length > 0);
   const allCandles = useMemo(() => {
     if (bars && bars.length > 0) {
@@ -299,7 +300,7 @@ export function MiniCandles({
     }
     return toCandles(samples);
   }, [samples, bars]);
-  // EMA 8 sur la cloture, calculee sur tout l'historique M1 recu (avant la fenetre affichee)
+  // EMA 8 sur la cloture, calculee sur tout l'historique M5 recu (avant la fenetre affichee)
   const emaByMin = useMemo(() => {
     const m = new Map<number, number>();
     if (allCandles.length === 0) return m;
@@ -311,7 +312,7 @@ export function MiniCandles({
     }
     return m;
   }, [allCandles]);
-  const candles = useMemo(() => allCandles.slice(-M1_SHOWN), [allCandles]);
+  const candles = useMemo(() => allCandles.slice(-M5_SHOWN), [allCandles]);
   const W = 300;
   const H = 110;
   const padL = 4;
@@ -346,7 +347,7 @@ export function MiniCandles({
   const lastSpikeMin = lastSpikeBarMs !== null ? Math.floor(lastSpikeBarMs / BAR_MS) * BAR_MS : null;
   return (
     <div className="dalila-chart">
-      <svg viewBox={"0 0 " + W + " " + H} role="img" aria-label={"Bougies M1 " + label(sym)}>
+      <svg viewBox={"0 0 " + W + " " + H} role="img" aria-label={"Bougies M5 " + label(sym)}>
         {Array.from({ length: shown }, (_, i) => start + i * BAR_MS)
           .map((mn) => (
             <g key={mn}>
@@ -396,7 +397,7 @@ export function MiniCandles({
         )}
       </svg>
       <div className="dalila-chart-legend small muted">
-        Bougies M1 · <span className="dalila-ma8-key">— MA 8</span> (EMA 8, clôture M1) · {hm(first)} → {hm(last)} · ▲ spike ≥ {RULE_MIN_PTS} pts vu sur le graphique · ┊ dernier spike du robot
+        Bougies M5 · <span className="dalila-ma8-key">— MA 8</span> (EMA 8, clôture M5) · {hm(first)} → {hm(last)} · ▲ spike ≥ {RULE_MIN_PTS} pts vu sur le graphique · ┊ dernier spike du robot
         {stale ? " · prix non à jour" : ""}
       </div>
     </div>
@@ -584,8 +585,8 @@ export default function DalilaPanel({
                 <strong>{label(sym)}</strong>
                 <span className={"dalila-badge tone-" + v.tone}>{v.title}</span>
               </header>
-              <MiniCandles sym={sym} samples={prices?.[sym]} bars={m1bars?.[sym]} lastSpikeBarMs={lastBar} nowMs={nowMs} />
-              <Ma8Panel sym={sym} bars={m1bars?.[sym]} />
+              <MiniCandles sym={sym} samples={prices?.[sym]} bars={m5bars?.[sym]} lastSpikeBarMs={lastBar} nowMs={nowMs} />
+              <Ma8Panel sym={sym} bars={m5bars?.[sym]} />
               <ul className="dalila-checks">
                 {v.checks.map((c) => (
                   <li key={c.label} className={"chk-" + c.state}>
@@ -601,7 +602,7 @@ export default function DalilaPanel({
         })}
       </div>
       <p className="muted small">
-        Cette page affiche seulement : elle ne passe aucun ordre et ne change aucun réglage. Depuis le 21/12 07:19, l'entrée suit la MA 8. La MA 8 est l'exponentielle période 8 sur la clôture M1, décalage 1, mise à l'échelle de 0 à 100 sur les 50 dernières bougies M1 fermées plus la bougie en cours. Sur Boom, vente dès que la MA 8 était à 80 ou au-dessus et que la bougie M1 en cours la met sous 80. Sur Crash, achat dès que la MA 8 était à 10 ou en dessous et que la bougie en cours la met au-dessus de 10. Le spike ne décide plus l'entrée. Graphiques : bougies M1 de PEI_Observer (60 dernières bougies), avec la MA 8 (EMA 8 sur la clôture M1) tracée sur les bougies ; un spike très bref peut y être plus petit qu'en réel.
+        Cette page affiche seulement : elle ne passe aucun ordre et ne change aucun réglage. Depuis le 21/12 07:19, l'entrée suit la MA 8. La MA 8 est l'exponentielle période 8 sur la clôture M5, décalage 1, mise à l'échelle de 0 à 100 sur les 50 dernières bougies M5 fermées plus la bougie en cours. Sur Boom, vente dès que la MA 8 était à 80 ou au-dessus et que la bougie M5 en cours la met sous 80. Sur Crash, achat dès que la MA 8 était à 10 ou en dessous et que la bougie en cours la met au-dessus de 10. Le spike ne décide plus l'entrée. Graphiques : bougies M5 de PEI_Observer (60 dernières bougies M5), avec la MA 8 (EMA 8 sur la clôture M5) tracée sur les bougies ; un spike très bref peut y être plus petit qu'en réel.
       </p>
     </section>
   );
