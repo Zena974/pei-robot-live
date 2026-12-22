@@ -505,6 +505,7 @@ export default function SpikesPage({ initial = null, renderedAt }: { initial?: S
                 <circle cx="87" cy="50" r="3" fill="#e07a6a" opacity="0.85" />
                 </g>
               </svg>
+              <p className="level-robot-name">Sentinelle</p>
               <p className="level-robot-say">{phrase}</p>
               <button
                 type="button"
@@ -583,7 +584,7 @@ export default function SpikesPage({ initial = null, renderedAt }: { initial?: S
                   })();
                 }}
               >
-                Faire parler le petit robot
+                Faire parler Sentinelle
               </button>
               <div className="level-daily">
                 {rows.map((r) => (
