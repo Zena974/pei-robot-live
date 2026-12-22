@@ -686,3 +686,9 @@ a.chip { text-decoration: none; display: inline-flex; align-items: center; }
 .lot-field select, .lot-field input { font: inherit; font-size: 1.05rem; padding: 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel-2); color: inherit; width: 100%; box-sizing: border-box; }
 .lot-confirm { margin: 8px 0; padding: 10px 12px; border: 1px solid var(--amber, #d97706); border-radius: 12px; }
 .lot-ok { color: #16a34a; font-weight: 600; }
+
+/* CDC-202 : rond vert a chaque signal MA 8 regle 3 etapes sur les graphiques de Dalila (/spikes), affichage seulement */
+.dalila-chart .dalila-signal-ring { fill: rgba(0, 255, 136, 0.18); stroke: #00ff88; stroke-width: 1.8; }
+.dalila-chart .dalila-signal-dot { fill: #00ff88; stroke: none; }
+.dalila-chart .dalila-signal-guide { stroke: #00ff88; stroke-width: 0.8; stroke-dasharray: 2 2; opacity: 0.55; }
+.dalila-signal-key { color: #00ff88; font-weight: 600; }

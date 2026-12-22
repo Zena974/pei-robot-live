@@ -231,6 +231,29 @@ export function ma8Levels(bars: [number, number, number, number, number][]): { t
   return out;
 }
 
+// CDC-202 : ronds verts sur les graphiques de Dalila a chaque signal MA 8 regle 3 etapes (Roland 23/12), affichage seulement.
+// Meme regle et memes comparaisons que PEI_SpikeCounter_v100 (etat memorise sur les bougies cloturees) :
+// Boom (vente)  : sous 80 (< 80) -> remonte a 80 (>= 80) -> repasse sous 80 (< 80)
+// Crash (achat) : au-dessus de 10 (> 10) -> descend sous 10 (< 10) -> remonte au-dessus de 10 (> 10)
+// Etat rejoue sur tout l'historique des niveaux MA 8 disponibles (meme calcul 50 bougies M5 que le robot).
+export function ma8SignalTimes(sym: string, levels: { t: number; lv: number }[]): Set<number> {
+  const boom = sym.startsWith("BOOM");
+  const out = new Set<number>();
+  let boom3 = 0;
+  let crash3 = 0;
+  for (const p of levels) {
+    const v = p.lv;
+    if (boom ? boom3 === 2 && v < 80 : crash3 === 2 && v > 10) out.add(p.t);
+    if (v < 80) boom3 = 1;
+    else if (boom3 === 1) boom3 = 2;
+    if (v > 10) {
+      if (crash3 === 2) crash3 = 1;
+      else if (crash3 === 0) crash3 = 1;
+    } else if (v < 10 && crash3 === 1) crash3 = 2;
+  }
+  return out;
+}
+
 export function Ma8Panel({ sym, bars }: { sym: string; bars: [number, number, number, number, number][] | undefined }) {
   const levels = useMemo(() => ma8Levels(bars ?? []), [bars]);
   const W = 300;
@@ -249,6 +272,7 @@ export function Ma8Panel({ sym, bars }: { sym: string; bars: [number, number, nu
   const y = (v: number) => padT + (1 - v / 100) * (H - padT - padB);
   const path = shown.map((p, i) => (i === 0 ? "M" : "L") + x(i).toFixed(1) + " " + y(p.lv).toFixed(1)).join(" ");
   const lastLv = shown[n - 1].lv;
+  const signals = ma8SignalTimes(sym, levels);
   return (
     <div className="dalila-chart dalila-ma8">
       <svg viewBox={"0 0 " + W + " " + H} role="img" aria-label={"MA 8 échelle 0-100 " + label(sym)}>
@@ -267,9 +291,18 @@ export function Ma8Panel({ sym, bars }: { sym: string; bars: [number, number, nu
           ) : null,
         )}
         <path d={path} className="dalila-ma8-line" />
+        {shown.map((p, i) =>
+          signals.has(p.t) ? (
+            <g key={"sig" + p.t} className="dalila-ma8-signal">
+              <line x1={x(i)} x2={x(i)} y1={padT - 3} y2={H - padB} className="dalila-signal-guide" />
+              <circle cx={x(i)} cy={y(p.lv)} r="5.5" className="dalila-signal-ring" />
+              <circle cx={x(i)} cy={y(p.lv)} r="1.4" className="dalila-signal-dot" />
+            </g>
+          ) : null,
+        )}
       </svg>
       <div className="dalila-chart-legend small muted">
-        MA 8 jaune (EMA 8, clôture, M5, décalage 1) · échelle 0-100 sur 50 bougies M5 fermées + bougie en cours · niveau actuel {lastLv.toFixed(1)}
+        <span className="dalila-signal-key">○ cassure MA 8 (80 / 10)</span> · MA 8 jaune (EMA 8, clôture, M5, décalage 1) · échelle 0-100 sur 50 bougies M5 fermées + bougie en cours · niveau actuel {lastLv.toFixed(1)}
       </div>
     </div>
   );
@@ -313,6 +346,7 @@ export function MiniCandles({
     return m;
   }, [allCandles]);
   const candles = useMemo(() => allCandles.slice(-M5_SHOWN), [allCandles]);
+  const signals = useMemo(() => ma8SignalTimes(sym, ma8Levels(bars ?? [])), [sym, bars]);
   const W = 300;
   const H = 110;
   const padL = 4;
@@ -395,9 +429,17 @@ export function MiniCandles({
         {lastSpikeMin !== null && lastSpikeMin >= start && lastSpikeMin <= last && (
           <line x1={x(lastSpikeMin)} x2={x(lastSpikeMin)} y1={padT - 4} y2={H - padB} className="dalila-lastspike" />
         )}
+        {candles
+          .filter((c) => signals.has(c.minute) && c.minute >= start)
+          .map((c) => (
+            <g key={"sig" + c.minute} className="dalila-ma8-signal">
+              <line x1={x(c.minute)} x2={x(c.minute)} y1={padT - 5} y2={H - padB} className="dalila-signal-guide" />
+              <circle cx={x(c.minute)} cy={y(c.c)} r="6" className="dalila-signal-ring" />
+            </g>
+          ))}
       </svg>
       <div className="dalila-chart-legend small muted">
-        Bougies M5 · <span className="dalila-ma8-key">— MA 8</span> (EMA 8, clôture M5) · {hm(first)} → {hm(last)} · ▲ spike ≥ {RULE_MIN_PTS} pts vu sur le graphique · ┊ dernier spike du robot
+        <span className="dalila-signal-key">○ cassure MA 8 (80 / 10)</span> · Bougies M5 · <span className="dalila-ma8-key">— MA 8</span> (EMA 8, clôture M5) · {hm(first)} → {hm(last)} · ▲ spike ≥ {RULE_MIN_PTS} pts vu sur le graphique · ┊ dernier spike du robot
         {stale ? " · prix non à jour" : ""}
       </div>
     </div>
