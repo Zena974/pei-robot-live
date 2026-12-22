@@ -1,6 +1,7 @@
 "use client";
 
 import { PausePlayControl } from "@/components/PausePlayControl";
+import { SpikeLotControl } from "@/components/SpikeLotControl";
 import { useCallback, useEffect, useState } from "react";
 import DalilaPanel, { type DalilaMarket, type PriceSamples, type M5Bars } from "./dalila";
 
@@ -346,6 +347,9 @@ export default function SpikesPage({ initial = null, renderedAt }: { initial?: S
 
       {/* CDC-195 : boutons PAUSE / PLAY du compteur de spikes (bloque seulement les nouveaux trades) */}
       <PausePlayControl robot="spike" />
+
+      {/* CDC-200 : choix du compte + mise a jour du lot du compteur de spikes */}
+      <SpikeLotControl />
 
       <div className="spike-beside">
       <section className="spike-grid">

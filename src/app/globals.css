@@ -678,3 +678,11 @@ a.chip { text-decoration: none; display: inline-flex; align-items: center; }
 @keyframes robot-blink { 0%, 92%, 100% { transform: scaleY(1); } 96% { transform: scaleY(0.08); } }
 
 .level-robot-name { margin: 6px 0 2px; font-weight: 700; letter-spacing: 0.04em; text-align: center; }
+
+/* CDC-200 : reglage du lot SpikeCounter par compte */
+.lot-control { margin: 12px 0; }
+.lot-row { display: flex; flex-wrap: wrap; gap: 10px; margin: 10px 0 4px; }
+.lot-field { display: flex; flex-direction: column; gap: 4px; flex: 1 1 150px; min-width: 140px; font-size: 0.9rem; }
+.lot-field select, .lot-field input { font: inherit; font-size: 1.05rem; padding: 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel-2); color: inherit; width: 100%; box-sizing: border-box; }
+.lot-confirm { margin: 8px 0; padding: 10px 12px; border: 1px solid var(--amber, #d97706); border-radius: 12px; }
+.lot-ok { color: #16a34a; font-weight: 600; }
