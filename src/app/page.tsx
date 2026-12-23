@@ -35,7 +35,7 @@ const ALL = "tous";
 // sans modifier la telemetrie ni les robots. Les autres comptes gardent leurs libelles.
 const PI_ACCOUNT = "6736239";
 const PI_NAME = "PI v1.02";
-const PI_CONDITIONS = "lot 0,02 · TP 200 points · pas de stop loss · M1 · MACD 12, 26, 9";
+const PI_CONDITIONS = "lot 0,02 · TP 62 pts · pas de stop loss · M5 · MA 8 seule (Boom 80 → 79, Crash 10 → 15)";
 
 type PodcastPhase = "off" | "speaking" | "waiting";
 
@@ -772,7 +772,7 @@ export default function HomePage() {
             <div className="kicker">{selected === PI_ACCOUNT ? PI_NAME : "PEI Cassure M5"}</div>
             <h1>Agent &amp; Robot Live</h1>
             <p className="muted small">Suivi Roland · heure de La Réunion (UTC+4)</p>
-            <p className="muted small" data-build={APP_BUILD}>{selected === PI_ACCOUNT ? "PI v1.02 · lot 0,02 · TP 200 points · pas de stop loss · M1 · MACD 12, 26, 9" : APP_BUILD}</p>
+            <p className="muted small" data-build={APP_BUILD}>{selected === PI_ACCOUNT ? "PI v1.02 · lot 0,02 · TP 62 pts · pas de stop loss · M5 · MA 8 seule (Boom 80 → 79, Crash 10 → 15)" : APP_BUILD}</p>
           </div>
           <div className="live" aria-live="polite">
             <span className={stale ? "dot stale" : "dot"} />
@@ -961,7 +961,7 @@ export default function HomePage() {
                       <span className={market.direction === "VENTE seule" ? "dir-sell" : "dir-buy"}>{market.direction}</span>
                     </header>
                     {current.meta.id === PI_ACCOUNT ? (
-                      <p className="small muted">TP 200 pts · pas de stop loss · lot 0,02 · M1 · MACD 12, 26, 9</p>
+                      <p className="small muted">TP 62 pts · pas de stop loss · lot 0,02 · M5 · MA 8 seule (Boom 80 → 79, Crash 10 → 15)</p>
                     ) : (
                       <p className="small muted">
                         TP/SL {market.tp}/{market.sl} pts · lot {formatLot(market.lot)} · M5 · {market.lookback} bougies
@@ -1219,8 +1219,8 @@ function AgentPanel({
       <div className="rules">
         {account.meta.id === PI_ACCOUNT ? (
           <>
-            <p><strong>Robot actif.</strong> {PI_NAME} (PEI_BoomCrash_Auto_v102) sur BOOM_100, BOOM_200, CRASH_100 et CRASH_200. Unité de temps M1. Signal MACD 12, 26, 9.</p>
-            <p><strong>Conditions.</strong> Lot 0,02 · TP 200 points · pas de stop loss · M1 · MACD 12, 26, 9.</p>
+            <p><strong>Robot actif.</strong> {PI_NAME} (PEI_BoomCrash_Auto_v102) sur BOOM_100, BOOM_200, CRASH_100 et CRASH_200. Unité de temps M5. Signal MA 8 seule (Boom 80 → 79, Crash 10 → 15), actuellement en pause manuelle.</p>
+            <p><strong>Conditions.</strong> Lot 0,02 · TP 62 pts · pas de stop loss · M5 · MA 8 seule (Boom 80 → 79, Crash 10 → 15).</p>
           </>
         ) : (
         <>
