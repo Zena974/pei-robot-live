@@ -4,7 +4,7 @@
 // pour qu'un trade rentre, selon les regles actuelles :
 // - spike compte seulement sur bougie M5 fermee (Roland 20/12 18:56)
 // - apres la cloture du spike, attente que la bougie M5 suivante revienne clairement depuis son extreme, avant sa cloture (test bougie claire, Roland 20/12 20:07)
-// - combinaison spike + MA 8 sur echelle 0-100 des 50 dernieres bougies M5 fermees + bougie en cours (Roland 20/12 23:14 et 23:29) : Crash achat touche 10 par le bas ; Boom vente au-dessus de 80 puis retour sous 80 ; MACD non utilise
+// - combinaison spike + MA 8 sur echelle 0-100 des 15 dernieres bougies M5 fermees + bougie en cours (CDC-203 : fenetre 15 bougies M5) (Roland 20/12 23:14 et 23:29) : Crash achat touche 10 par le bas ; Boom vente au-dessus de 80 puis retour sous 80 ; MACD non utilise
 // - filtre d'entree : strictement plus de 265 pts sur BOOM_100 et CRASH_100, strictement plus de 360 pts sur BOOM_200 et CRASH_200 (Roland 20/12 19:02)
 // - ecart d'au moins 2 bougies entre spikes
 // - seuil 100 points
@@ -206,21 +206,23 @@ export function toCandles(samples: PriceSample[] | undefined): Candle[] {
 
 // CDC-187 : fenetre MA 8 sous les bougies des petits graphiques de Dalila (Roland 20/12 23:42, affichage seulement).
 // Meme calcul que le robot spike : EMA 8 sur Close, bougies M5, decalage 1 ;
-// echelle 0-100 sur fenetre glissante = 50 dernieres bougies M5 fermees + bougie en cours ;
+// echelle 0-100 sur fenetre glissante = 15 dernieres bougies M5 fermees + bougie en cours (CDC-203, comme MA8_WINDOW 15 du robot) ;
 // niveau = 100 x (MA - plus bas) / (plus haut - plus bas), sans marge. Niveaux 10 et 80 traces, ligne jaune.
 export type M5Bars = Record<string, [number, number, number, number, number][]>;
 
+const MA8_WINDOW = 15; // CDC-203 : comme #define MA8_WINDOW 15 de PEI_SpikeCounter_v100
+
 export function ma8Levels(bars: [number, number, number, number, number][]): { t: number; lv: number }[] {
   const b = bars.slice(-400); // comme CopyClose(..., 400) du robot
-  if (b.length < 112) return [];
+  if (b.length < 2 * MA8_WINDOW + 10) return [];
   const alpha = 2 / 9;
   const ema: number[] = [b[0][4]];
   for (let i = 1; i < b.length; i++) ema.push(alpha * b[i][4] + (1 - alpha) * ema[i - 1]);
   const out: { t: number; lv: number }[] = [];
-  for (let j = 51; j < b.length; j++) {
+  for (let j = MA8_WINDOW + 1; j < b.length; j++) {
     let lo = Infinity;
     let hi = -Infinity;
-    for (let k = j - 50; k <= j; k++) {
+    for (let k = j - MA8_WINDOW; k <= j; k++) {
       const v = ema[k - 1];
       if (v < lo) lo = v;
       if (v > hi) hi = v;
@@ -235,7 +237,7 @@ export function ma8Levels(bars: [number, number, number, number, number][]): { t
 // Meme regle et memes comparaisons que PEI_SpikeCounter_v100 (etat memorise sur les bougies cloturees) :
 // Boom (vente)  : sous 80 (< 80) -> remonte a 80 (>= 80) -> repasse sous 80 (< 80)
 // Crash (achat) : au-dessus de 10 (> 10) -> descend sous 10 (< 10) -> remonte au-dessus de 10 (> 10)
-// Etat rejoue sur tout l'historique des niveaux MA 8 disponibles (meme calcul 50 bougies M5 que le robot).
+// Etat rejoue sur tout l'historique des niveaux MA 8 disponibles (meme calcul 15 bougies M5 que le robot).
 export function ma8SignalTimes(sym: string, levels: { t: number; lv: number }[]): Set<number> {
   const boom = sym.startsWith("BOOM");
   const out = new Set<number>();
@@ -302,7 +304,7 @@ export function Ma8Panel({ sym, bars }: { sym: string; bars: [number, number, nu
         )}
       </svg>
       <div className="dalila-chart-legend small muted">
-        <span className="dalila-signal-key">○ cassure MA 8 (80 / 10)</span> · MA 8 jaune (EMA 8, clôture, M5, décalage 1) · échelle 0-100 sur 50 bougies M5 fermées + bougie en cours · niveau actuel {lastLv.toFixed(1)}
+        <span className="dalila-signal-key">○ cassure MA 8 (80 / 10)</span> · MA 8 jaune (EMA 8, clôture, M5, décalage 1) · échelle 0-100 sur 15 bougies M5 fermées + bougie en cours · niveau actuel {lastLv.toFixed(1)}
       </div>
     </div>
   );
@@ -644,7 +646,7 @@ export default function DalilaPanel({
         })}
       </div>
       <p className="muted small">
-        Cette page affiche seulement : elle ne passe aucun ordre et ne change aucun réglage. Depuis le 21/12 07:19, l'entrée suit la MA 8. La MA 8 est l'exponentielle période 8 sur la clôture M5, décalage 1, mise à l'échelle de 0 à 100 sur les 50 dernières bougies M5 fermées plus la bougie en cours. Sur Boom, vente dès que la MA 8 était à 80 ou au-dessus et que la bougie M5 en cours la met sous 80. Sur Crash, achat dès que la MA 8 était à 10 ou en dessous et que la bougie en cours la met au-dessus de 10. Le spike ne décide plus l'entrée. Graphiques : bougies M5 de PEI_Observer (60 dernières bougies M5), avec la MA 8 (EMA 8 sur la clôture M5) tracée sur les bougies ; un spike très bref peut y être plus petit qu'en réel.
+        Cette page affiche seulement : elle ne passe aucun ordre et ne change aucun réglage. Depuis le 21/12 07:19, l'entrée suit la MA 8. La MA 8 est l'exponentielle période 8 sur la clôture M5, décalage 1, mise à l'échelle de 0 à 100 sur les 15 dernières bougies M5 fermées plus la bougie en cours. Sur Boom, vente dès que la MA 8 était à 80 ou au-dessus et que la bougie M5 en cours la met sous 80. Sur Crash, achat dès que la MA 8 était à 10 ou en dessous et que la bougie en cours la met au-dessus de 10. Le spike ne décide plus l'entrée. Graphiques : bougies M5 de PEI_Observer (60 dernières bougies M5), avec la MA 8 (EMA 8 sur la clôture M5) tracée sur les bougies ; un spike très bref peut y être plus petit qu'en réel.
       </p>
     </section>
   );
