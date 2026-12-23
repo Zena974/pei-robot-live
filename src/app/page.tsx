@@ -946,7 +946,7 @@ export default function HomePage() {
         <div className="grid-2">
           <AgentPanel account={current} lang={lang} note={note} setNote={setNote} onSubmit={submitNote} busy={busy} />
           <section className="panel">
-            <h2>{current.meta.id === PI_ACCOUNT ? `${PI_NAME} — les 4 marchés M1` : "Robot — les 4 marchés M5"}</h2>
+            <h2>{current.meta.id === PI_ACCOUNT ? `${PI_NAME} — les 4 marchés M5` : "Robot — les 4 marchés M5"}</h2>
             {current.meta.id === PI_ACCOUNT ? (
               <p className="muted small">{PI_NAME} (PEI_BoomCrash_Auto_v102) · Magic 777562 · {PI_CONDITIONS}</p>
             ) : (
@@ -1211,7 +1211,7 @@ function AgentPanel({
   return (
     <section className="panel">
       <h2>Chef de cabinet — Patron des lots &amp; décisions</h2>
-      <p className="muted small">{account.meta.id === PI_ACCOUNT ? "Le petit robot ci-dessus suit les 4 marchés M1 et commente à voix haute." : "Le petit robot ci-dessus suit les 4 marchés M5 et commente à voix haute."}</p>
+      <p className="muted small">{account.meta.id === PI_ACCOUNT ? "Le petit robot ci-dessus suit les 4 marchés M5 et commente à voix haute." : "Le petit robot ci-dessus suit les 4 marchés M5 et commente à voix haute."}</p>
       <div className="badges">
         <span className="badge ok">
           {account.meta.autonomous
