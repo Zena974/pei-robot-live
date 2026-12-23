@@ -10,8 +10,8 @@ import { PausePlayControl } from "@/components/PausePlayControl";
 import { LiveMiniChart } from "@/components/LiveMiniChart";
 import { MacdAdxChart } from "@/components/MacdAdxChart";
 import { M1PriceMa8Chart } from "@/components/M1PriceMa8Chart";
+// CDC-209 (Roland 24/12 01:59) : courbe MA 8 repassee en M1.
 // CDC-207 (Roland 24/12) : courbe MA 8 M5 + niveaux + ronds verts dans la fenetre MACD de la page principale, affichage seulement
-import type { M5Bars } from "./spikes/dalila";
 import { VerifierRobot } from "@/components/VerifierRobot";
 import { R1_MARK, R2_MARK, splitBySpeaker, stripAdxMentions, stripSpeakerMarks } from "@/lib/alignment";
 import { RobotMascot, type AvatarMode, type RobotMood } from "@/components/RobotMascot";
@@ -37,7 +37,7 @@ const ALL = "tous";
 // sans modifier la telemetrie ni les robots. Les autres comptes gardent leurs libelles.
 const PI_ACCOUNT = "6736239";
 const PI_NAME = "PI v1.02";
-const PI_CONDITIONS = "lot 0,02 · TP 62 pts · pas de stop loss · M5 · MA 8 seule (Boom 80 → 79, Crash 10 → 15)";
+const PI_CONDITIONS = "lot 0,02 · TP 62 pts · pas de stop loss · M1 · MA 8 seule (Boom 80 → 79, Crash 10 → 15)";
 
 type PodcastPhase = "off" | "speaking" | "waiting";
 
@@ -150,16 +150,14 @@ export default function HomePage() {
   const [selected, setSelected] = useState<string>("6736239");
   // CDC-191 : bougies M1 publiees pour l'affichage (/api/spikes, m1_bars), pour le graphique de prix des cartes du compte 6736239
   const [m1Bars, setM1Bars] = useState<Record<string, [number, number, number, number, number][]>>({});
-  const [m5Bars, setM5Bars] = useState<M5Bars>({});
   useEffect(() => {
     let stop = false;
     const load = async () => {
       try {
         const res = await fetch("/api/spikes", { cache: "no-store" });
         if (!res.ok) return;
-        const payload = (await res.json()) as { m1_bars?: Record<string, [number, number, number, number, number][]> | null; m5_bars?: M5Bars | null };
+        const payload = (await res.json()) as { m1_bars?: Record<string, [number, number, number, number, number][]> | null };
         if (!stop && payload.m1_bars) setM1Bars(payload.m1_bars);
-        if (!stop && payload.m5_bars) setM5Bars(payload.m5_bars);
       } catch {
         // affichage seulement : on garde les dernieres bougies recues
       }
@@ -776,7 +774,7 @@ export default function HomePage() {
             <div className="kicker">{selected === PI_ACCOUNT ? PI_NAME : "PEI Cassure M5"}</div>
             <h1>Agent &amp; Robot Live</h1>
             <p className="muted small">Suivi Roland · heure de La Réunion (UTC+4)</p>
-            <p className="muted small" data-build={APP_BUILD}>{selected === PI_ACCOUNT ? "PI v1.02 · lot 0,02 · TP 62 pts · pas de stop loss · M5 · MA 8 seule (Boom 80 → 79, Crash 10 → 15)" : APP_BUILD}</p>
+            <p className="muted small" data-build={APP_BUILD}>{selected === PI_ACCOUNT ? "PI v1.02 · lot 0,02 · TP 62 pts · pas de stop loss · M1 · MA 8 seule (Boom 80 → 79, Crash 10 → 15)" : APP_BUILD}</p>
           </div>
           <div className="live" aria-live="polite">
             <span className={stale ? "dot stale" : "dot"} />
@@ -946,7 +944,7 @@ export default function HomePage() {
         <div className="grid-2">
           <AgentPanel account={current} lang={lang} note={note} setNote={setNote} onSubmit={submitNote} busy={busy} />
           <section className="panel">
-            <h2>{current.meta.id === PI_ACCOUNT ? `${PI_NAME} — les 4 marchés M5` : "Robot — les 4 marchés M5"}</h2>
+            <h2>{current.meta.id === PI_ACCOUNT ? `${PI_NAME} — les 4 marchés M1` : "Robot — les 4 marchés M5"}</h2>
             {current.meta.id === PI_ACCOUNT ? (
               <p className="muted small">{PI_NAME} (PEI_BoomCrash_Auto_v102) · Magic 777562 · {PI_CONDITIONS}</p>
             ) : (
@@ -965,7 +963,7 @@ export default function HomePage() {
                       <span className={market.direction === "VENTE seule" ? "dir-sell" : "dir-buy"}>{market.direction}</span>
                     </header>
                     {current.meta.id === PI_ACCOUNT ? (
-                      <p className="small muted">TP 62 pts · pas de stop loss · lot 0,02 · M5 · MA 8 seule (Boom 80 → 79, Crash 10 → 15)</p>
+                      <p className="small muted">TP 62 pts · pas de stop loss · lot 0,02 · M1 · MA 8 seule (Boom 80 → 79, Crash 10 → 15)</p>
                     ) : (
                       <p className="small muted">
                         TP/SL {market.tp}/{market.sl} pts · lot {formatLot(market.lot)} · M5 · {market.lookback} bougies
@@ -1002,7 +1000,7 @@ export default function HomePage() {
                     )}
                     <p className="small">Dernière action : {market.derniereAction}</p>
                     {current.meta.id === PI_ACCOUNT && <M1PriceMa8Chart sym={market.symbol} bars={m1Bars[market.symbol]} />}
-                    {(market.indicatorSeries?.length ?? 0) > 1 && <MacdAdxChart market={market} ma8Bars={current.meta.id === PI_ACCOUNT ? m5Bars[market.symbol] : undefined} />}
+                    {(market.indicatorSeries?.length ?? 0) > 1 && <MacdAdxChart market={market} ma8Bars={current.meta.id === PI_ACCOUNT ? m1Bars[market.symbol] : undefined} />}
                   </article>
                 );
               })}
@@ -1211,7 +1209,7 @@ function AgentPanel({
   return (
     <section className="panel">
       <h2>Chef de cabinet — Patron des lots &amp; décisions</h2>
-      <p className="muted small">{account.meta.id === PI_ACCOUNT ? "Le petit robot ci-dessus suit les 4 marchés M5 et commente à voix haute." : "Le petit robot ci-dessus suit les 4 marchés M5 et commente à voix haute."}</p>
+      <p className="muted small">{account.meta.id === PI_ACCOUNT ? "Le petit robot ci-dessus suit les 4 marchés M1 et commente à voix haute." : "Le petit robot ci-dessus suit les 4 marchés M5 et commente à voix haute."}</p>
       <div className="badges">
         <span className="badge ok">
           {account.meta.autonomous
@@ -1223,8 +1221,8 @@ function AgentPanel({
       <div className="rules">
         {account.meta.id === PI_ACCOUNT ? (
           <>
-            <p><strong>Robot actif.</strong> {PI_NAME} (PEI_BoomCrash_Auto_v102) sur BOOM_100, BOOM_200, CRASH_100 et CRASH_200. Unité de temps M5. Signal MA 8 seule (Boom 80 → 79, Crash 10 → 15), actuellement en pause manuelle.</p>
-            <p><strong>Conditions.</strong> Lot 0,02 · TP 62 pts · pas de stop loss · M5 · MA 8 seule (Boom 80 → 79, Crash 10 → 15).</p>
+            <p><strong>Robot actif.</strong> {PI_NAME} (PEI_BoomCrash_Auto_v102) sur BOOM_100, BOOM_200, CRASH_100 et CRASH_200. Unité de temps M1. Signal MA 8 seule (Boom 80 → 79, Crash 10 → 15), actuellement en pause manuelle.</p>
+            <p><strong>Conditions.</strong> Lot 0,02 · TP 62 pts · pas de stop loss · M1 · MA 8 seule (Boom 80 → 79, Crash 10 → 15).</p>
           </>
         ) : (
         <>

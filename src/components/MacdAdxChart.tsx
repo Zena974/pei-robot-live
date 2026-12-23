@@ -19,7 +19,7 @@ function path(values: number[], x: (i: number) => number, y: (v: number) => numb
 }
 
 /** Mini sous-graphique MACD(12,26,9) seul (Radio v12 : ADX retiré à la demande de Roland). */
-// CDC-207 (Roland 24/12) : sur la page principale (Robot PI), la courbe MA 8 jaune M5 (echelle 0-100),
+// CDC-207 (Roland 24/12) : sur la page principale (Robot PI), la courbe MA 8 jaune M1 (echelle 0-100),
 // les niveaux 10 / 80 (et 15 / 79) et les ronds verts des signaux MA 8 sont dessines DANS la fenetre MACD.
 // Meme calcul que la page /spikes (ma8Levels / ma8SignalTimes). Axe MA 8 a droite (0-100). Affichage seulement.
 export function MacdAdxChart({ market, ma8Bars }: { market: MarketState; ma8Bars?: [number, number, number, number, number][] }) {
@@ -58,11 +58,11 @@ export function MacdAdxChart({ market, ma8Bars }: { market: MarketState; ma8Bars
   const endMs = market.indicatorTime ? Date.parse(market.indicatorTime) : NaN;
   const startMs = Number.isFinite(endMs) ? endMs - (n - 1) * 60000 : NaN;
   const ma8Shown = Number.isFinite(startMs)
-    ? ma8All.filter((p) => p.t + 5 * 60000 > startMs - 30000 && p.t <= endMs + 60000)
+    ? ma8All.filter((p) => p.t + 1 * 60000 > startMs - 30000 && p.t <= endMs + 60000)
     : [];
-  // position horizontale : milieu de la bougie M5 (debut + 2,5 min), ramene a l'index M1 correspondant
+  // position horizontale : milieu de la bougie M1 (debut + 0,5 min), ramene a l'index M1 correspondant
   const xMa = (t: number) => {
-    const idx = (t + 2.5 * 60000 - startMs) / 60000;
+    const idx = (t + 0.5 * 60000 - startMs) / 60000;
     const clamped = Math.max(0, Math.min(n - 1, idx));
     return x(clamped);
   };
@@ -88,7 +88,7 @@ export function MacdAdxChart({ market, ma8Bars }: { market: MarketState; ma8Bars
           <tspan fill={histNow >= 0 ? "#22c55e" : "#ef4444"}>{fmt(histNow)} </tspan>
           <tspan fill="#22d3ee">{fmt(macdNow)} </tspan>
           <tspan fill="#fb923c">{fmt(sigNow)}</tspan>
-          {ma8Last !== null && ma8Shown.length > 0 && <tspan fill="#ffd400">{"  MA 8 M5 " + ma8Last.toFixed(1)}</tspan>}
+          {ma8Last !== null && ma8Shown.length > 0 && <tspan fill="#ffd400">{"  MA 8 M1 " + ma8Last.toFixed(1)}</tspan>}
         </text>
         {lo < 0 && hi > 0 && <line x1={PAD_L} x2={W - PAD_R} y1={y0} y2={y0} stroke="#2a3342" strokeWidth={0.8} />}
         {hist.map((v, i) => {
