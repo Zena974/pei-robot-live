@@ -136,41 +136,46 @@ export function validateMarket(sym: string, m: DalilaMarket | undefined, nowMs: 
   } else if (cur === null || prev === null) {
     tone = "watch";
     title = "MA 8 : historique pas encore reçu";
-  } else if (boom) {
-    const cross = prev >= 80 && cur < 80;
-    const side = cur >= 80 ? "MA 8 au-dessus de 80" : "MA 8 sous 80";
-    checks.push({
-      label: "MA 8",
-      state: cross ? "ok" : "wait",
-      text: side + " · niveau " + cur.toFixed(1) + " · bougie précédente " + prev.toFixed(1),
-    });
-    if (cross) {
-      tone = "ok";
-      title = "Vente : la MA 8 vient de passer sous 80";
-    } else if (cur >= 80) {
-      tone = "wait";
-      title = "Attente vente : MA 8 au-dessus de 80, doit passer sous 80";
-    } else {
-      tone = "wait";
-      title = "Attente vente : MA 8 sous 80, doit remonter à 80 puis repasser sous 80";
-    }
   } else {
-    const cross = prev <= 10 && cur > 10;
-    const side = cur <= 10 ? "MA 8 sous 10" : "MA 8 au-dessus de 10";
+    // CDC-204 : meme automate MA 8 que PEI_SpikeCounter_v100 (Roland 23/12 10:16)
+    const seq = ma8SeqState(sym, levels);
+    const cross = seq.signal;
+    const side = boom
+      ? cur >= 80 ? "MA 8 au-dessus de 80" : cur <= 79 ? "MA 8 à 79 ou sous 79" : "MA 8 entre 79 et 80"
+      : cur <= 10 ? "MA 8 à 10 ou sous 10" : cur >= 15 ? "MA 8 à 15 ou au-dessus de 15" : "MA 8 entre 10 et 15";
     checks.push({
       label: "MA 8",
       state: cross ? "ok" : "wait",
-      text: side + " · niveau " + cur.toFixed(1) + " · bougie précédente " + prev.toFixed(1),
+      text: side + " · niveau " + cur.toFixed(1) + " · bougie précédente " + prev.toFixed(1) + " · étape " + seq.step + "/2",
     });
-    if (cross) {
-      tone = "ok";
-      title = "Achat : la MA 8 vient de passer au-dessus de 10";
-    } else if (cur <= 10) {
-      tone = "wait";
-      title = "Attente achat : MA 8 sous 10, doit repasser au-dessus de 10";
+    if (boom) {
+      if (cross) {
+        tone = "ok";
+        title = "Vente : la MA 8 est montée à 80 puis redescendue à 79";
+      } else if (seq.step === 2) {
+        tone = "wait";
+        title = "Attente vente : MA 8 montée à 80, doit redescendre à 79";
+      } else if (seq.step === 1) {
+        tone = "wait";
+        title = "Attente vente : MA 8 sous 80, doit monter à 80 puis redescendre à 79";
+      } else {
+        tone = "wait";
+        title = "Attente vente : MA 8 doit d'abord passer sous 80, puis monter à 80, puis redescendre à 79";
+      }
     } else {
-      tone = "wait";
-      title = "Attente achat : MA 8 au-dessus de 10, doit descendre sous 10 puis remonter";
+      if (cross) {
+        tone = "ok";
+        title = "Achat : la MA 8 a touché 10 puis est remontée à 15";
+      } else if (seq.step === 2) {
+        tone = "wait";
+        title = "Attente achat : MA 8 a touché 10, doit remonter à 15";
+      } else if (seq.step === 1) {
+        tone = "wait";
+        title = "Attente achat : MA 8 au-dessus de 10, doit toucher 10 puis remonter à 15";
+      } else {
+        tone = "wait";
+        title = "Attente achat : MA 8 doit d'abord passer au-dessus de 10, puis toucher 10, puis remonter à 15";
+      }
     }
   }
   checks.push({ label: "Trading du robot", state: tradingOn ? "ok" : "ko", text: tradingOn ? "actif" : "désactivé (affichage seul)" });
@@ -235,25 +240,58 @@ export function ma8Levels(bars: [number, number, number, number, number][]): { t
 
 // CDC-202 : ronds verts sur les graphiques de Dalila a chaque signal MA 8 regle 3 etapes (Roland 23/12), affichage seulement.
 // Meme regle et memes comparaisons que PEI_SpikeCounter_v100 (etat memorise sur les bougies cloturees) :
-// Boom (vente)  : sous 80 (< 80) -> remonte a 80 (>= 80) -> repasse sous 80 (< 80)
-// Crash (achat) : au-dessus de 10 (> 10) -> descend sous 10 (< 10) -> remonte au-dessus de 10 (> 10)
+// CDC-204 (Roland 23/12 10:16) : nouveaux niveaux 79 (Boom) et 15 (Crash).
+// Boom (vente)  : sous 80 (< 80) -> monte a 80 (>= 80) -> redescend a 79 (<= 79)
+// Crash (achat) : au-dessus de 10 (> 10) -> touche 10 (<= 10) -> remonte a 15 (>= 15)
+// Entre 79 et 80 (Boom, etat 2) et entre 10 et 15 (Crash, etat 2) : l'etat reste 2.
+function ma8BoomStep(before: number, v: number): number {
+  if (before === 0 && v < 80) return 1;
+  if (before === 1 && v >= 80) return 2;
+  if (before === 2 && v <= 79) return 1;
+  return before;
+}
+function ma8CrashStep(before: number, v: number): number {
+  if (before === 0 && v > 10) return 1;
+  if (before === 1 && v <= 10) return 2;
+  if (before === 2 && v >= 15) return 1;
+  return before;
+}
+function ma8Step(boom: boolean, before: number, v: number): number {
+  return boom ? ma8BoomStep(before, v) : ma8CrashStep(before, v);
+}
+function ma8Signal(boom: boolean, before: number, v: number): boolean {
+  return boom ? before === 2 && v <= 79 : before === 2 && v >= 15;
+}
+
 // Etat rejoue sur tout l'historique des niveaux MA 8 disponibles (meme calcul 15 bougies M5 que le robot).
+// Comme le robot : l'etat memorise ne change qu'a la cloture d'une bougie ; le signal est teste sur la bougie
+// en cours a partir de l'etat d'avant cette bougie. Chaque point est donc teste comme s'il etait la bougie en cours.
 export function ma8SignalTimes(sym: string, levels: { t: number; lv: number }[]): Set<number> {
   const boom = sym.startsWith("BOOM");
   const out = new Set<number>();
-  let boom3 = 0;
-  let crash3 = 0;
-  for (const p of levels) {
-    const v = p.lv;
-    if (boom ? boom3 === 2 && v < 80 : crash3 === 2 && v > 10) out.add(p.t);
-    if (v < 80) boom3 = 1;
-    else if (boom3 === 1) boom3 = 2;
-    if (v > 10) {
-      if (crash3 === 2) crash3 = 1;
-      else if (crash3 === 0) crash3 = 1;
-    } else if (v < 10 && crash3 === 1) crash3 = 2;
+  let st = 0;
+  let fired = false; // signal deja marque sur la bougie precedente (le robot ne rejoue pas le meme croisement)
+  for (let i = 0; i < levels.length; i++) {
+    const v = levels[i].lv;
+    const sig = ma8Signal(boom, st, v);
+    if (sig && !fired) out.add(levels[i].t);
+    fired = sig;
+    if (i < levels.length - 1) st = sig ? 1 : ma8Step(boom, st, v); // cloture de la bougie i
   }
   return out;
+}
+
+// Etat de la regle pour la bougie en cours (dernier point), pour le texte de statut.
+export function ma8SeqState(sym: string, levels: { t: number; lv: number }[]): { signal: boolean; step: number } {
+  const boom = sym.startsWith("BOOM");
+  let st = 0;
+  for (let i = 0; i < levels.length - 1; i++) {
+    const v = levels[i].lv;
+    st = ma8Signal(boom, st, v) ? 1 : ma8Step(boom, st, v);
+  }
+  const cur = levels[levels.length - 1].lv;
+  const signal = ma8Signal(boom, st, cur);
+  return { signal, step: signal ? 2 : ma8Step(boom, st, cur) };
 }
 
 export function Ma8Panel({ sym, bars }: { sym: string; bars: [number, number, number, number, number][] | undefined }) {
@@ -281,7 +319,14 @@ export function Ma8Panel({ sym, bars }: { sym: string; bars: [number, number, nu
         {[80, 10].map((lv) => (
           <g key={lv}>
             <line x1={padL} x2={W - padR} y1={y(lv)} y2={y(lv)} className="dalila-ma8-level" />
-            <text x={W - padR + 3} y={y(lv) + 2.5} className="dalila-axis">{lv}</text>
+            <text x={W - padR + 3} y={y(lv) + (lv === 80 ? -1 : 6)} className="dalila-axis">{lv}</text>
+          </g>
+        ))}
+        {/* CDC-204 : niveaux jaunes 79 (Boom, entree vente) et 15 (Crash, entree achat), Roland 23/12 10:16 */}
+        {[79, 15].map((lv) => (
+          <g key={"y" + lv}>
+            <line x1={padL} x2={W - padR} y1={y(lv)} y2={y(lv)} className="dalila-ma8-level-yellow" />
+            <text x={W - padR + 3} y={y(lv) + (lv === 79 ? 6.5 : -1.5)} className="dalila-axis dalila-axis-yellow">{lv}</text>
           </g>
         ))}
         {[0, 50, 100].map((lv) => (
@@ -304,7 +349,7 @@ export function Ma8Panel({ sym, bars }: { sym: string; bars: [number, number, nu
         )}
       </svg>
       <div className="dalila-chart-legend small muted">
-        <span className="dalila-signal-key">○ cassure MA 8 (80 / 10)</span> · MA 8 jaune (EMA 8, clôture, M5, décalage 1) · échelle 0-100 sur 15 bougies M5 fermées + bougie en cours · niveau actuel {lastLv.toFixed(1)}
+        <span className="dalila-signal-key">○ signal MA 8 (Boom : 80 puis 79 · Crash : 10 puis 15)</span> · <span className="dalila-level-yellow-key">- - 79 / 15</span> · MA 8 jaune (EMA 8, clôture, M5, décalage 1) · échelle 0-100 sur 15 bougies M5 fermées + bougie en cours · niveau actuel {lastLv.toFixed(1)}
       </div>
     </div>
   );
@@ -441,7 +486,7 @@ export function MiniCandles({
           ))}
       </svg>
       <div className="dalila-chart-legend small muted">
-        <span className="dalila-signal-key">○ cassure MA 8 (80 / 10)</span> · Bougies M5 · <span className="dalila-ma8-key">— MA 8</span> (EMA 8, clôture M5) · {hm(first)} → {hm(last)} · ▲ spike ≥ {RULE_MIN_PTS} pts vu sur le graphique · ┊ dernier spike du robot
+        <span className="dalila-signal-key">○ signal MA 8 (Boom : 80 puis 79 · Crash : 10 puis 15)</span> · Bougies M5 · <span className="dalila-ma8-key">— MA 8</span> (EMA 8, clôture M5) · {hm(first)} → {hm(last)} · ▲ spike ≥ {RULE_MIN_PTS} pts vu sur le graphique · ┊ dernier spike du robot
         {stale ? " · prix non à jour" : ""}
       </div>
     </div>
@@ -646,7 +691,7 @@ export default function DalilaPanel({
         })}
       </div>
       <p className="muted small">
-        Cette page affiche seulement : elle ne passe aucun ordre et ne change aucun réglage. Depuis le 21/12 07:19, l'entrée suit la MA 8. La MA 8 est l'exponentielle période 8 sur la clôture M5, décalage 1, mise à l'échelle de 0 à 100 sur les 15 dernières bougies M5 fermées plus la bougie en cours. Sur Boom, vente dès que la MA 8 était à 80 ou au-dessus et que la bougie M5 en cours la met sous 80. Sur Crash, achat dès que la MA 8 était à 10 ou en dessous et que la bougie en cours la met au-dessus de 10. Le spike ne décide plus l'entrée. Graphiques : bougies M5 de PEI_Observer (60 dernières bougies M5), avec la MA 8 (EMA 8 sur la clôture M5) tracée sur les bougies ; un spike très bref peut y être plus petit qu'en réel.
+        Cette page affiche seulement : elle ne passe aucun ordre et ne change aucun réglage. Depuis le 21/12 07:19, l'entrée suit la MA 8. La MA 8 est l'exponentielle période 8 sur la clôture M5, décalage 1, mise à l'échelle de 0 à 100 sur les 15 dernières bougies M5 fermées plus la bougie en cours. Sur Boom, vente quand la MA 8 était sous 80, est montée à 80 ou au-dessus, puis redescend à 79 ou en dessous. Sur Crash, achat quand la MA 8 était au-dessus de 10, est descendue toucher 10 ou en dessous, puis remonte à 15 ou au-dessus. Le spike ne décide plus l'entrée. Graphiques : bougies M5 de PEI_Observer (60 dernières bougies M5), avec la MA 8 (EMA 8 sur la clôture M5) tracée sur les bougies ; un spike très bref peut y être plus petit qu'en réel.
       </p>
     </section>
   );
