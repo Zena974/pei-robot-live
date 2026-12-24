@@ -53,7 +53,7 @@ export function MacdAdxChart({ market, ma8Bars }: { market: MarketState; ma8Bars
   const macdNow = market.macd ?? last[1];
   const sigNow = market.macdSignal ?? last[2];
 
-  const ma8All = ma8Bars && ma8Bars.length > 0 ? ma8Levels(ma8Bars) : [];
+  const ma8All = ma8Bars && ma8Bars.length > 0 ? ma8Levels(ma8Bars, 90) : [];
   const ma8Signals = ma8All.length > 0 ? ma8SignalTimes(market.symbol, ma8All) : new Set<number>();
   const endMs = market.indicatorTime ? Date.parse(market.indicatorTime) : NaN;
   const startMs = Number.isFinite(endMs) ? endMs - (n - 1) * 60000 : NaN;
@@ -88,7 +88,7 @@ export function MacdAdxChart({ market, ma8Bars }: { market: MarketState; ma8Bars
           <tspan fill={histNow >= 0 ? "#22c55e" : "#ef4444"}>{fmt(histNow)} </tspan>
           <tspan fill="#22d3ee">{fmt(macdNow)} </tspan>
           <tspan fill="#fb923c">{fmt(sigNow)}</tspan>
-          {ma8Last !== null && ma8Shown.length > 0 && <tspan fill="#ffd400">{"  MA 8 M1 " + ma8Last.toFixed(1)}</tspan>}
+          {ma8Last !== null && ma8Shown.length > 0 && <tspan fill="#ffd400">{"  MA 8 M1 (90 bougies) " + ma8Last.toFixed(1)}</tspan>}
         </text>
         {lo < 0 && hi > 0 && <line x1={PAD_L} x2={W - PAD_R} y1={y0} y2={y0} stroke="#2a3342" strokeWidth={0.8} />}
         {hist.map((v, i) => {

@@ -217,17 +217,18 @@ export type M5Bars = Record<string, [number, number, number, number, number][]>;
 
 const MA8_WINDOW = 15; // CDC-203 : comme #define MA8_WINDOW 15 de PEI_SpikeCounter_v100
 
-export function ma8Levels(bars: [number, number, number, number, number][]): { t: number; lv: number }[] {
+// CDC-210 : parametre window optionnel (defaut 15 = /spikes SpikeCounter M5, inchange). La page principale (PI v1.02 M1) passe 90.
+export function ma8Levels(bars: [number, number, number, number, number][], win: number = MA8_WINDOW): { t: number; lv: number }[] {
   const b = bars.slice(-400); // comme CopyClose(..., 400) du robot
-  if (b.length < 2 * MA8_WINDOW + 10) return [];
+  if (b.length < 2 * win + 10) return [];
   const alpha = 2 / 9;
   const ema: number[] = [b[0][4]];
   for (let i = 1; i < b.length; i++) ema.push(alpha * b[i][4] + (1 - alpha) * ema[i - 1]);
   const out: { t: number; lv: number }[] = [];
-  for (let j = MA8_WINDOW + 1; j < b.length; j++) {
+  for (let j = win + 1; j < b.length; j++) {
     let lo = Infinity;
     let hi = -Infinity;
-    for (let k = j - MA8_WINDOW; k <= j; k++) {
+    for (let k = j - win; k <= j; k++) {
       const v = ema[k - 1];
       if (v < lo) lo = v;
       if (v > hi) hi = v;
