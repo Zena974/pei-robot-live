@@ -1,7 +1,7 @@
 "use client";
 
 import type { IndicatorPoint, MarketState } from "@/lib/types";
-import { ma8Levels, ma8SignalTimes } from "@/app/spikes/dalila";
+import { ma8Levels } from "@/app/spikes/dalila";
 
 const W = 360;
 const H = 170;
@@ -18,10 +18,82 @@ function path(values: number[], x: (i: number) => number, y: (v: number) => numb
   return values.map((v, i) => (i === 0 ? "M" : "L") + x(i).toFixed(1) + "," + y(v).toFixed(1)).join(" ");
 }
 
+
+// Ronds verts PI v1.02 : meme regle que PEI_BoomCrash_Auto_v102 apres le passage aux 2 bougies M1.
+// Fenetre = 40 bougies M1 fermees + la bougie en cours.
+// BOOM vente : le pic de la fenetre a ete fait pendant MA 8 >= 80, puis exactement 2 bougies M1 fermees sans casser le pic.
+// CRASH achat : le creux de la fenetre a ete fait pendant MA 8 <= 10, puis exactement 2 bougies M1 fermees sans casser le creux.
+// Pas d'attente du retour a 79 / 15. Le controle est fait a l'ouverture d'une nouvelle bougie M1 :
+// la bougie en cours n'a alors que son prix d'ouverture, donc son haut et son bas sont pris a l'ouverture.
+// Le rond est place sur cette bougie d'entree. Un meme pic / creux n'est marque qu'une fois.
+function piTwoCandleSignalTimes(
+  sym: string,
+  bars: [number, number, number, number, number][],
+  levels: { t: number; lv: number }[],
+): Set<number> {
+  const boom = sym.startsWith("BOOM");
+  const win = 40;
+  const out = new Set<number>();
+  const lvByT = new Map<number, number>();
+  for (const p of levels) lvByT.set(p.t, p.lv);
+  const b = bars
+    .filter((x) => Array.isArray(x) && x.length >= 5 && Number(x[4]) > 0)
+    .map((x) => ({ t: Number(x[0]), o: Number(x[1]), h: Number(x[2]), l: Number(x[3]) }))
+    .sort((a, c) => a.t - c.t);
+  const seen = new Set<number>();
+  for (let e = win; e < b.length; e++) {
+    const start = e - win;
+    const n = win + 1;
+    const highAt = (q: number) => (q === n - 1 ? b[start + q].o : b[start + q].h);
+    const lowAt = (q: number) => (q === n - 1 ? b[start + q].o : b[start + q].l);
+    let hi = highAt(0);
+    let lo = lowAt(0);
+    for (let q = 1; q < n; q++) {
+      if (highAt(q) > hi) hi = highAt(q);
+      if (lowAt(q) < lo) lo = lowAt(q);
+    }
+    if (!(hi > lo)) continue;
+    if (boom) {
+      let touched = false;
+      let lastPeakIdx = -1;
+      for (let q = 0; q < n; q++) {
+        if (highAt(q) >= hi) {
+          const lv = lvByT.get(b[start + q].t);
+          if (lv !== undefined && lv >= 80) touched = true;
+          lastPeakIdx = q;
+        }
+      }
+      if (!touched || lastPeakIdx < 0) continue;
+      if ((n - 2) - lastPeakIdx !== 2) continue;
+      const extremeT = b[start + lastPeakIdx].t;
+      if (seen.has(extremeT)) continue;
+      seen.add(extremeT);
+      out.add(b[e].t);
+    } else {
+      let touched = false;
+      let lastTroughIdx = -1;
+      for (let q = 0; q < n; q++) {
+        if (lowAt(q) <= lo) {
+          const lv = lvByT.get(b[start + q].t);
+          if (lv !== undefined && lv <= 10) touched = true;
+          lastTroughIdx = q;
+        }
+      }
+      if (!touched || lastTroughIdx < 0) continue;
+      if ((n - 2) - lastTroughIdx !== 2) continue;
+      const extremeT = b[start + lastTroughIdx].t;
+      if (seen.has(extremeT)) continue;
+      seen.add(extremeT);
+      out.add(b[e].t);
+    }
+  }
+  return out;
+}
+
 /** Mini sous-graphique MACD(12,26,9) seul (Radio v12 : ADX retiré à la demande de Roland). */
 // CDC-207 (Roland 24/12) : sur la page principale (Robot PI), la courbe MA 8 jaune M1 (echelle 0-100),
 // les niveaux 10 / 80 (et 15 / 79) et les ronds verts des signaux MA 8 sont dessines DANS la fenetre MACD.
-// Meme calcul que la page /spikes (ma8Levels / ma8SignalTimes). Axe MA 8 a droite (0-100). Affichage seulement.
+// MA 8 : echelle 0-100 sur 40 bougies M1. Ronds verts : regle des 2 bougies M1 fermees, sans attendre 79 / 15. Affichage seulement.
 export function MacdAdxChart({ market, ma8Bars }: { market: MarketState; ma8Bars?: [number, number, number, number, number][] }) {
   const series: IndicatorPoint[] = (market.indicatorSeries ?? []).filter(
     (p) => Array.isArray(p) && p.length >= 6 && p.every((v) => Number.isFinite(v)),
@@ -53,8 +125,8 @@ export function MacdAdxChart({ market, ma8Bars }: { market: MarketState; ma8Bars
   const macdNow = market.macd ?? last[1];
   const sigNow = market.macdSignal ?? last[2];
 
-  const ma8All = ma8Bars && ma8Bars.length > 0 ? ma8Levels(ma8Bars, 90) : [];
-  const ma8Signals = ma8All.length > 0 ? ma8SignalTimes(market.symbol, ma8All) : new Set<number>();
+  const ma8All = ma8Bars && ma8Bars.length > 0 ? ma8Levels(ma8Bars, 40) : [];
+  const ma8Signals = ma8All.length > 0 && ma8Bars ? piTwoCandleSignalTimes(market.symbol, ma8Bars, ma8All) : new Set<number>();
   const endMs = market.indicatorTime ? Date.parse(market.indicatorTime) : NaN;
   const startMs = Number.isFinite(endMs) ? endMs - (n - 1) * 60000 : NaN;
   const ma8Shown = Number.isFinite(startMs)
@@ -88,7 +160,7 @@ export function MacdAdxChart({ market, ma8Bars }: { market: MarketState; ma8Bars
           <tspan fill={histNow >= 0 ? "#22c55e" : "#ef4444"}>{fmt(histNow)} </tspan>
           <tspan fill="#22d3ee">{fmt(macdNow)} </tspan>
           <tspan fill="#fb923c">{fmt(sigNow)}</tspan>
-          {ma8Last !== null && ma8Shown.length > 0 && <tspan fill="#ffd400">{"  MA 8 M1 (90 bougies) " + ma8Last.toFixed(1)}</tspan>}
+          {ma8Last !== null && ma8Shown.length > 0 && <tspan fill="#ffd400">{"  MA 8 M1 (40 bougies) " + ma8Last.toFixed(1)}</tspan>}
         </text>
         {lo < 0 && hi > 0 && <line x1={PAD_L} x2={W - PAD_R} y1={y0} y2={y0} stroke="#2a3342" strokeWidth={0.8} />}
         {hist.map((v, i) => {
@@ -113,12 +185,6 @@ export function MacdAdxChart({ market, ma8Bars }: { market: MarketState; ma8Bars
               <g key={"l" + lv}>
                 <line x1={PAD_L} x2={W - PAD_R} y1={yMa(lv)} y2={yMa(lv)} stroke="#9aa3b2" strokeWidth={0.6} strokeDasharray="3 3" opacity={0.8} />
                 <text x={W - PAD_R + 3} y={yMa(lv) + (lv === 80 ? -1 : 6)} fontSize={7} fill="#9aa3b2" fontFamily="ui-monospace, monospace">{lv}</text>
-              </g>
-            ))}
-            {[79, 15].map((lv) => (
-              <g key={"y" + lv}>
-                <line x1={PAD_L} x2={W - PAD_R} y1={yMa(lv)} y2={yMa(lv)} stroke="#facc15" strokeWidth={0.8} strokeDasharray="3 2" opacity={0.9} />
-                <text x={W - PAD_R + 3} y={yMa(lv) + (lv === 79 ? 6.5 : -1.5)} fontSize={7} fill="#facc15" fontFamily="ui-monospace, monospace">{lv}</text>
               </g>
             ))}
             {[0, 100].map((lv) => (
