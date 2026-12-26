@@ -10,6 +10,7 @@ import { PausePlayControl } from "@/components/PausePlayControl";
 import { LiveMiniChart } from "@/components/LiveMiniChart";
 import { MacdAdxChart } from "@/components/MacdAdxChart";
 import { M1PriceMa8Chart } from "@/components/M1PriceMa8Chart";
+import { tradesFor, type ChartTradesByAccount } from "@/components/TradeDots";
 // CDC-209 (Roland 24/12 01:59) : courbe MA 8 repassee en M1.
 // CDC-207 (Roland 24/12) : courbe MA 8 M5 + niveaux + ronds verts dans la fenetre MACD de la page principale, affichage seulement
 import { VerifierRobot } from "@/components/VerifierRobot";
@@ -150,14 +151,22 @@ export default function HomePage() {
   const [selected, setSelected] = useState<string>("6736239");
   // CDC-191 : bougies M1 publiees pour l'affichage (/api/spikes, m1_bars), pour le graphique de prix des cartes du compte 6736239
   const [m1Bars, setM1Bars] = useState<Record<string, [number, number, number, number, number][]>>({});
+  // CDC-218 : trades par compte et par marche, pour les points d'entree et de fermeture
+  const [chartTrades, setChartTrades] = useState<ChartTradesByAccount>(null);
   useEffect(() => {
     let stop = false;
     const load = async () => {
       try {
         const res = await fetch("/api/spikes", { cache: "no-store" });
         if (!res.ok) return;
-        const payload = (await res.json()) as { m1_bars?: Record<string, [number, number, number, number, number][]> | null };
+        const payload = (await res.json()) as {
+          m1_bars?: Record<string, [number, number, number, number, number][]> | null;
+          spike_counters?: { chart_trades?: ChartTradesByAccount } | null;
+        };
         if (!stop && payload.m1_bars) setM1Bars(payload.m1_bars);
+        // CDC-218 : trades PI v1.02 reconstruits par le pont (points entree / fermeture)
+        const ct = payload.spike_counters?.chart_trades;
+        if (!stop && ct && typeof ct === "object") setChartTrades(ct);
       } catch {
         // affichage seulement : on garde les dernieres bougies recues
       }
@@ -999,7 +1008,9 @@ export default function HomePage() {
                       </div>
                     )}
                     <p className="small">Dernière action : {market.derniereAction}</p>
-                    {current.meta.id === PI_ACCOUNT && <M1PriceMa8Chart sym={market.symbol} bars={m1Bars[market.symbol]} />}
+                    {current.meta.id === PI_ACCOUNT && (
+                      <M1PriceMa8Chart sym={market.symbol} bars={m1Bars[market.symbol]} trades={tradesFor(chartTrades, PI_ACCOUNT, market.symbol, "pi_v102")} />
+                    )}
                     {(market.indicatorSeries?.length ?? 0) > 1 && <MacdAdxChart market={market} ma8Bars={current.meta.id === PI_ACCOUNT ? m1Bars[market.symbol] : undefined} />}
                   </article>
                 );

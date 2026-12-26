@@ -4,6 +4,7 @@ import { PausePlayControl } from "@/components/PausePlayControl";
 import { SpikeLotControl } from "@/components/SpikeLotControl";
 import { useCallback, useEffect, useState } from "react";
 import DalilaPanel, { type DalilaMarket, type PriceSamples, type M5Bars } from "./dalila";
+import { tradesFor, type ChartTradesByAccount } from "@/components/TradeDots";
 
 type SpikeMarket = {
   symbol: string;
@@ -149,6 +150,8 @@ export default function SpikesPage({ initial = null, renderedAt }: { initial?: S
   const [m5bars, setM5bars] = useState<M5Bars | null>(initial?.m5_bars ?? null);
   // CDC-190 : bougies M1 pour les graphiques de Dalila (affichage seulement)
   const [m1bars, setM1bars] = useState<M5Bars | null>(initial?.m1_bars ?? null);
+  // CDC-218 : trades reconstruits par le pont (points d'entree et points rouges de fermeture)
+  const [chartTrades, setChartTrades] = useState<ChartTradesByAccount>(null);
 
   // CDC-167 : compte affiche (?compte=6002856 ou memorise), defaut 6736239
   useEffect(() => {
@@ -218,6 +221,8 @@ export default function SpikesPage({ initial = null, renderedAt }: { initial?: S
       if (data.price_samples && Object.values(data.price_samples).some((a) => a.length > 0)) setPrices(data.price_samples);
       if (data.m5_bars) setM5bars(data.m5_bars);
       if (data.m1_bars) setM1bars(data.m1_bars);
+      const ct = (data.spike_counters as unknown as { chart_trades?: ChartTradesByAccount } | null)?.chart_trades;
+      if (ct && typeof ct === "object") setChartTrades(ct);
       else void loadPrices();
       setError(null);
     } catch (e) {
@@ -343,6 +348,7 @@ export default function SpikesPage({ initial = null, renderedAt }: { initial?: S
         m1bars={m1bars}
         nowMs={nowMs}
         accountLabel={selected}
+        tradesBySymbol={Object.fromEntries(ORDER.map((s) => [s, tradesFor(chartTrades, selected, s, "spike_counter")]))}
       />
 
       {/* CDC-195 : boutons PAUSE / PLAY du compteur de spikes (bloque seulement les nouveaux trades) */}

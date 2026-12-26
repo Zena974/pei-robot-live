@@ -13,6 +13,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { TradeDots, TradeDotsLegend, tradePriceExtent, type ChartTrade } from "@/components/TradeDots";
 
 export type DalilaMarket = {
   symbol: string;
@@ -362,12 +363,14 @@ export function MiniCandles({
   bars,
   lastSpikeBarMs,
   nowMs,
+  trades,
 }: {
   sym: string;
   samples: PriceSample[] | undefined;
   bars?: [number, number, number, number, number][];
   lastSpikeBarMs: number | null;
   nowMs: number;
+  trades?: ChartTrade[]; // CDC-218 : trades SpikeCounter du compte selectionne
 }) {
   const boom = sym.startsWith("BOOM");
   // CDC-201 : bougies M5 (PEI_Observer M1 agrege M5 par le pont) si recues, sinon prix releves agreges en M5
@@ -410,8 +413,11 @@ export function MiniCandles({
   const shown = Math.max(slots, 4);
   const start = last - (shown - 1) * BAR_MS;
   const emaShown = candles.map((c) => emaByMin.get(c.minute)).filter((v): v is number => v !== undefined);
-  const lo = Math.min(...candles.map((c) => c.l), ...emaShown);
-  const hi = Math.max(...candles.map((c) => c.h), ...emaShown);
+  const winEnd = last + BAR_MS;
+  const tradeList = trades ?? [];
+  const tradePx = tradePriceExtent(tradeList, BAR_MS, start, winEnd);
+  const lo = Math.min(...candles.map((c) => c.l), ...emaShown, ...tradePx);
+  const hi = Math.max(...candles.map((c) => c.h), ...emaShown, ...tradePx);
   const span = Math.max(hi - lo, 1);
   const y = (p: number) => padT + (1 - (p - lo) / span) * (H - padT - padB);
   const cw = (W - padL - padR) / shown;
@@ -485,9 +491,23 @@ export function MiniCandles({
               <circle cx={x(c.minute)} cy={y(c.c)} r="6" className="dalila-signal-ring" />
             </g>
           ))}
+        {/* CDC-218 : point bleu = entree reelle, point rouge = fermeture reelle des trades SpikeCounter */}
+        <TradeDots
+          trades={tradeList}
+          barMs={BAR_MS}
+          start={start}
+          end={winEnd}
+          xAt={(ms) => {
+            const mn = Math.floor(ms / BAR_MS) * BAR_MS;
+            return x(mn) + ((ms - mn) / BAR_MS - 0.5) * cw;
+          }}
+          y={y}
+          radius={3.4}
+        />
       </svg>
       <div className="dalila-chart-legend small muted">
         <span className="dalila-signal-key">○ signal MA 8 (Boom : 80 puis 79 · Crash : 10 puis 15)</span> · Bougies M5 · <span className="dalila-ma8-key">— MA 8</span> (EMA 8, clôture M5) · {hm(first)} → {hm(last)} · ▲ spike ≥ {RULE_MIN_PTS} pts vu sur le graphique · ┊ dernier spike du robot
+        <TradeDotsLegend />
         {stale ? " · prix non à jour" : ""}
       </div>
     </div>
@@ -532,6 +552,7 @@ export default function DalilaPanel({
   m1bars,
   nowMs,
   accountLabel,
+  tradesBySymbol,
 }: {
   markets: DalilaMarket[];
   prices: PriceSamples | null | undefined;
@@ -539,6 +560,7 @@ export default function DalilaPanel({
   m1bars?: M5Bars | null;
   nowMs: number;
   accountLabel: string;
+  tradesBySymbol?: Record<string, ChartTrade[]> | null; // CDC-218
 }) {
   const bySymbol = useMemo(() => new Map(markets.map((m) => [m.symbol, m])), [markets]);
   const verdicts = useMemo(() => DALILA_MARKETS.map((s) => validateMarket(s, bySymbol.get(s), nowMs, m5bars?.[s])), [bySymbol, nowMs, m5bars]);
@@ -675,7 +697,7 @@ export default function DalilaPanel({
                 <strong>{label(sym)}</strong>
                 <span className={"dalila-badge tone-" + v.tone}>{v.title}</span>
               </header>
-              <MiniCandles sym={sym} samples={prices?.[sym]} bars={m5bars?.[sym]} lastSpikeBarMs={lastBar} nowMs={nowMs} />
+              <MiniCandles sym={sym} samples={prices?.[sym]} bars={m5bars?.[sym]} lastSpikeBarMs={lastBar} nowMs={nowMs} trades={tradesBySymbol?.[sym]} />
               <Ma8Panel sym={sym} bars={m5bars?.[sym]} />
               <ul className="dalila-checks">
                 {v.checks.map((c) => (

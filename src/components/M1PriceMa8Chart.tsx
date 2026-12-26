@@ -4,6 +4,7 @@
 // avec la MA 8 (EMA 8, cloture M1) en jaune sur les bougies, dans les cartes des marches.
 // Affichage seulement : lit m1_bars publie pour /api/spikes, ne touche aucun robot.
 import { useMemo } from "react";
+import { TradeDots, TradeDotsLegend, tradePriceExtent, type ChartTrade } from "@/components/TradeDots";
 
 const BAR_MS = 60000;
 const SHOWN = 60;
@@ -15,7 +16,8 @@ function hm(ms: number): string {
   return String(r.getUTCHours()).padStart(2, "0") + ":" + String(r.getUTCMinutes()).padStart(2, "0");
 }
 
-export function M1PriceMa8Chart({ sym, bars }: { sym: string; bars: Bar[] | undefined }) {
+// CDC-218 : trades = trades PI v1.02 du compte affiche pour ce marche (point bleu entree, point rouge fermeture).
+export function M1PriceMa8Chart({ sym, bars, trades }: { sym: string; bars: Bar[] | undefined; trades?: ChartTrade[] }) {
   const all = useMemo<Candle[]>(() => {
     return (bars ?? [])
       .filter((b) => Array.isArray(b) && b.length >= 5 && Number(b[4]) > 0)
@@ -53,8 +55,11 @@ export function M1PriceMa8Chart({ sym, bars }: { sym: string; bars: Bar[] | unde
   const shown = Math.max(Math.round((last - first) / BAR_MS) + 1, 4);
   const start = last - (shown - 1) * BAR_MS;
   const ev = candles.map((c) => ema.get(c.minute)).filter((v): v is number => v !== undefined);
-  let lo = Math.min(...candles.map((c) => c.l), ...ev);
-  let hi = Math.max(...candles.map((c) => c.h), ...ev);
+  const winEnd = last + BAR_MS;
+  const tradeList = trades ?? [];
+  const tradePx = tradePriceExtent(tradeList, BAR_MS, start, winEnd);
+  let lo = Math.min(...candles.map((c) => c.l), ...ev, ...tradePx);
+  let hi = Math.max(...candles.map((c) => c.h), ...ev, ...tradePx);
   const sp = Math.max(hi - lo, 0.0001);
   lo -= sp * 0.04;
   hi += sp * 0.04;
@@ -99,12 +104,25 @@ export function M1PriceMa8Chart({ sym, bars }: { sym: string; bars: Bar[] | unde
           );
         })}
         {pts.length > 1 ? <path d={"M" + pts.join(" L")} fill="none" stroke="#ffd400" strokeWidth={1.8} strokeLinejoin="round" /> : null}
+        {/* CDC-218 : point bleu = entree, point rouge = fermeture des trades PI v1.02 */}
+        <TradeDots
+          trades={tradeList}
+          barMs={BAR_MS}
+          start={start}
+          end={winEnd}
+          xAt={(ms) => {
+            const mn = Math.floor(ms / BAR_MS) * BAR_MS;
+            return x(mn) + ((ms - mn) / BAR_MS - 0.5) * cw;
+          }}
+          y={y}
+        />
         <text x={W - padR + 3} y={y(hi - (hi - lo) * 0.04) + 3} fontSize={7} fill="#6b7686" fontFamily="ui-monospace, monospace">{hi.toFixed(dec)}</text>
         <text x={W - padR + 3} y={y(lo + (hi - lo) * 0.04) + 3} fontSize={7} fill="#6b7686" fontFamily="ui-monospace, monospace">{lo.toFixed(dec)}</text>
         <text x={W - padR + 3} y={H - padB} fontSize={7.5} fill="#6b7686" fontFamily="ui-monospace, monospace">M1</text>
       </svg>
       <div className="small muted" style={{ padding: "2px 6px 4px", fontSize: 10 }}>
         Bougies M1 · <span style={{ color: "#ffd400", fontWeight: 600 }}>— MA 8</span> (EMA 8, clôture M1) · {hm(first)} → {hm(last)}
+        <TradeDotsLegend />
       </div>
     </div>
   );
