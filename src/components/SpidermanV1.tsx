@@ -67,6 +67,65 @@ const TOUCH_POINT: Record<string, [number, number]> = {
   br: [324, 420],
 };
 
+
+type Pt = { x: number; y: number };
+
+function parseQuad(d: string): [Pt, Pt, Pt] {
+  const n = d.match(/-?\d+(?:\.\d+)?/g)?.map(Number) ?? [];
+  return [
+    { x: n[0] ?? 0, y: n[1] ?? 0 },
+    { x: n[2] ?? 0, y: n[3] ?? 0 },
+    { x: n[4] ?? 0, y: n[5] ?? 0 },
+  ];
+}
+
+function quadPoint(p0: Pt, p1: Pt, p2: Pt, t: number): Pt {
+  const u = 1 - t;
+  return {
+    x: u * u * p0.x + 2 * u * t * p1.x + t * t * p2.x,
+    y: u * u * p0.y + 2 * u * t * p1.y + t * t * p2.y,
+  };
+}
+
+function quadTangent(p0: Pt, p1: Pt, p2: Pt, t: number): Pt {
+  return {
+    x: 2 * (1 - t) * (p1.x - p0.x) + 2 * t * (p2.x - p1.x),
+    y: 2 * (1 - t) * (p1.y - p0.y) + 2 * t * (p2.y - p1.y),
+  };
+}
+
+function tentacleOutline(center: string, baseWidth: number, inset = 0): string {
+  const [p0, p1, p2] = parseQuad(center);
+  const steps = 18;
+  const left: Pt[] = [];
+  const right: Pt[] = [];
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    const pt = quadPoint(p0, p1, p2, t);
+    const tan = quadTangent(p0, p1, p2, t);
+    const len = Math.hypot(tan.x, tan.y) || 1;
+    const nx = -tan.y / len;
+    const ny = tan.x / len;
+    const taper = Math.pow(1 - t, 0.72);
+    const w = Math.max(0.6, (baseWidth * taper) / 2 - inset);
+    left.push({ x: pt.x + nx * w, y: pt.y + ny * w });
+    right.push({ x: pt.x - nx * w, y: pt.y - ny * w });
+  }
+  const tip = quadPoint(p0, p1, p2, 1);
+  const fmt = (pt: Pt) => pt.x.toFixed(1) + " " + pt.y.toFixed(1);
+  let d = "M " + fmt(left[0]);
+  for (let i = 1; i < left.length; i++) d += " L " + fmt(left[i]);
+  d += " L " + fmt(tip);
+  for (let i = right.length - 1; i >= 0; i--) d += " L " + fmt(right[i]);
+  d += " Z";
+  return d;
+}
+
+function tentacleSuckers(center: string): Pt[] {
+  const [p0, p1, p2] = parseQuad(center);
+  return [0.22, 0.38, 0.54, 0.68].map((t) => quadPoint(p0, p1, p2, t));
+}
+
 function verdictLabel(v: string | undefined): string {
   const s = (v || "").toLowerCase();
   if (s === "valide") return "validé";
@@ -219,26 +278,56 @@ export function SpidermanV1({
 
       <div className="spiderman-cross">
         <svg className="spiderman-legs-layer" viewBox="0 0 400 560" preserveAspectRatio="none" aria-hidden="true">
+          <defs>
+            <linearGradient id="spTentacle" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#6b778c" />
+              <stop offset="42%" stopColor="#243044" />
+              <stop offset="100%" stopColor="#0b1220" />
+            </linearGradient>
+            <linearGradient id="spTentacleShine" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#dbeafe" stopOpacity="0.55" />
+              <stop offset="45%" stopColor="#67e8f9" stopOpacity="0.18" />
+              <stop offset="100%" stopColor="#020617" stopOpacity="0" />
+            </linearGradient>
+          </defs>
           {LEGS_HUB.map((leg, i) => {
             const state = marketState(leg.symbol);
-            const dur = (0.72 + (i % 4) * 0.12).toFixed(2) + "s";
-            const begin = (-i * 0.1).toFixed(2) + "s";
-            const values = state === "valide"
-              ? leg.scan + ";" + leg.touch + ";" + leg.touch + ";" + leg.scan
+            const dur = (0.82 + (i % 4) * 0.12).toFixed(2) + "s";
+            const begin = (-i * 0.11).toFixed(2) + "s";
+            const centers = state === "valide"
+              ? [leg.scan, leg.touch, leg.touch, leg.scan]
               : state === "bloque"
-                ? leg.scan + ";" + leg.pull + ";" + leg.scan
-                : leg.scan + ";" + leg.scanWave + ";" + leg.scan;
-            const stroke = state === "valide" ? (leg.crash ? "#34d399" : "#fbbf24") : state === "bloque" ? "#fb7185" : "#67e8f9";
+                ? [leg.scan, leg.pull, leg.scan]
+                : [leg.scan, leg.scanWave, leg.scan];
+            const bodyValues = centers.map((c) => tentacleOutline(c, 36)).join(";");
+            const shineValues = centers.map((c) => tentacleOutline(c, 36, 9)).join(";");
+            const baseCenter = state === "valide" ? leg.touch : leg.scan;
+            const rim = state === "valide" ? (leg.crash ? "#34d399" : "#fbbf24") : state === "bloque" ? "#fb7185" : "#7dd3fc";
+            const suckers = tentacleSuckers(baseCenter);
             return (
               <g key={i} className={"spiderman-leg state-" + state}>
-                <path d={state === "valide" ? leg.touch : leg.scan} fill="none" stroke="#0f172a" strokeWidth="8" strokeLinecap="round">
-                  <animate attributeName="d" values={values} dur={state === "valide" ? "1.05s" : dur} begin={begin} repeatCount="indefinite" />
+                <path d={tentacleOutline(baseCenter, 36)} fill="url(#spTentacle)" stroke={rim} strokeWidth="0.6" strokeOpacity="0.55" strokeLinejoin="round">
+                  <animate attributeName="d" values={bodyValues} dur={state === "valide" ? "1.1s" : dur} begin={begin} repeatCount="indefinite" />
                 </path>
-                <path d={state === "valide" ? leg.touch : leg.scan} fill="none" stroke={stroke} strokeWidth="3.4" strokeLinecap="round">
-                  <animate attributeName="d" values={values} dur={state === "valide" ? "1.05s" : dur} begin={begin} repeatCount="indefinite" />
+                <path d={tentacleOutline(baseCenter, 36, 9)} fill="url(#spTentacleShine)" opacity="0.85">
+                  <animate attributeName="d" values={shineValues} dur={state === "valide" ? "1.1s" : dur} begin={begin} repeatCount="indefinite" />
                 </path>
-                <circle r="4" fill={stroke} className="spiderman-spark">
-                  <animateMotion dur={state === "valide" ? "0.9s" : dur} begin={begin} repeatCount="indefinite" path={state === "valide" ? leg.touch : leg.scan} />
+                {[0.22, 0.38, 0.54, 0.68].map((t, k) => {
+                  const pts = centers.map((c) => {
+                    const [p0, p1, p2] = parseQuad(c);
+                    return quadPoint(p0, p1, p2, t);
+                  });
+                  const cxValues = pts.map((pt) => pt.x.toFixed(1)).join(";");
+                  const cyValues = pts.map((pt) => pt.y.toFixed(1)).join(";");
+                  return (
+                    <circle key={k} cx={suckers[k].x} cy={suckers[k].y} r={3.1 - k * 0.45} fill="#0b1220" stroke="#cbd5e1" strokeWidth="0.7" opacity="0.85">
+                      <animate attributeName="cx" values={cxValues} dur={state === "valide" ? "1.1s" : dur} begin={begin} repeatCount="indefinite" />
+                      <animate attributeName="cy" values={cyValues} dur={state === "valide" ? "1.1s" : dur} begin={begin} repeatCount="indefinite" />
+                    </circle>
+                  );
+                })}
+                <circle r="3.2" fill={rim} className="spiderman-spark">
+                  <animateMotion dur={state === "valide" ? "0.95s" : dur} begin={begin} repeatCount="indefinite" path={baseCenter} />
                 </circle>
               </g>
             );
@@ -266,14 +355,18 @@ export function SpidermanV1({
           <div className="spiderman-center">
             <svg className="spiderman-body" viewBox="0 0 160 140" role="img" aria-label="Spiderman v1 au centre des 4 marchés">
               <defs>
-                <radialGradient id="spBody" cx="38%" cy="32%" r="70%">
-                  <stop offset="0%" stopColor="#4b5568" />
-                  <stop offset="45%" stopColor="#1f2937" />
-                  <stop offset="100%" stopColor="#05070c" />
+                <radialGradient id="spBody" cx="34%" cy="28%" r="72%">
+                  <stop offset="0%" stopColor="#64748b" />
+                  <stop offset="28%" stopColor="#1f2937" />
+                  <stop offset="68%" stopColor="#0b1220" />
+                  <stop offset="100%" stopColor="#020617" />
                 </radialGradient>
               </defs>
-              <ellipse cx="80" cy="72" rx="58" ry="50" fill="url(#spBody)" stroke="#0b1220" strokeWidth="2" />
-              <ellipse cx="62" cy="52" rx="16" ry="10" fill="#ffffff" opacity="0.08" />
+              <ellipse cx="80" cy="74" rx="60" ry="52" fill="#020617" opacity="0.55" />
+              <ellipse cx="80" cy="72" rx="58" ry="50" fill="url(#spBody)" stroke="#1e293b" strokeWidth="1.6" />
+              <ellipse cx="58" cy="48" rx="22" ry="12" fill="#ffffff" opacity="0.16" />
+              <ellipse cx="50" cy="42" rx="8" ry="4" fill="#ffffff" opacity="0.28" />
+              <path d="M 34 78 Q 80 112 126 78" fill="none" stroke="#67e8f9" strokeWidth="1.2" opacity="0.25" />
               <ellipse cx="62" cy="72" rx="13" ry="18" fill="#f8fafc" />
               <ellipse cx="98" cy="72" rx="13" ry="18" fill="#f8fafc" />
               <ellipse className="spiderman-pupil" cx="64" cy="76" rx="5" ry="8" fill="#67e8f9" />
