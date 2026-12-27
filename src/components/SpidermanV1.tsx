@@ -48,6 +48,25 @@ const LEGS = [
   { x: 202, y: 118, cx: 252, cy: 70, ex: 262, ey: 28 },
 ];
 
+
+const LEGS_HUB = [
+  { symbol: "BOOM_100", crash: false, scan: "M 176 250 Q 140 210 118 188", scanWave: "M 176 250 Q 128 196 96 168", touch: "M 176 250 Q 120 190 78 150", pull: "M 176 250 Q 158 228 150 214" },
+  { symbol: "BOOM_100", crash: false, scan: "M 168 268 Q 128 250 104 236", scanWave: "M 168 268 Q 112 236 84 214", touch: "M 168 268 Q 110 246 70 214", pull: "M 168 268 Q 150 258 142 250" },
+  { symbol: "CRASH_100", crash: true, scan: "M 168 292 Q 128 312 104 330", scanWave: "M 168 292 Q 112 326 86 350", touch: "M 168 292 Q 112 330 72 372", pull: "M 168 292 Q 150 302 142 310" },
+  { symbol: "CRASH_100", crash: true, scan: "M 176 310 Q 140 350 120 372", scanWave: "M 176 310 Q 128 366 100 396", touch: "M 176 310 Q 120 372 80 418", pull: "M 176 310 Q 158 332 150 346" },
+  { symbol: "CRASH_200", crash: true, scan: "M 224 310 Q 260 350 280 372", scanWave: "M 224 310 Q 272 366 300 396", touch: "M 224 310 Q 280 372 320 418", pull: "M 224 310 Q 242 332 250 346" },
+  { symbol: "CRASH_200", crash: true, scan: "M 232 292 Q 272 312 296 330", scanWave: "M 232 292 Q 288 326 314 350", touch: "M 232 292 Q 288 330 328 372", pull: "M 232 292 Q 250 302 258 310" },
+  { symbol: "BOOM_200", crash: false, scan: "M 232 268 Q 272 250 296 236", scanWave: "M 232 268 Q 288 236 316 214", touch: "M 232 268 Q 290 246 330 214", pull: "M 232 268 Q 250 258 258 250" },
+  { symbol: "BOOM_200", crash: false, scan: "M 224 250 Q 260 210 282 188", scanWave: "M 224 250 Q 272 196 304 168", touch: "M 224 250 Q 280 190 322 150", pull: "M 224 250 Q 242 228 250 214" },
+];
+
+const TOUCH_POINT: Record<string, [number, number]> = {
+  tl: [74, 148],
+  tr: [326, 148],
+  bl: [76, 420],
+  br: [324, 420],
+};
+
 function verdictLabel(v: string | undefined): string {
   const s = (v || "").toLowerCase();
   if (s === "valide") return "validé";
@@ -158,32 +177,27 @@ export function SpidermanV1({
     };
   }, []);
 
-  const cards = [
-    {
-      title: "MA 8 Scanner 81/60",
-      text: "81 bougies M1 sur Boom, 60 sur Crash. Boom : sous 80 → monte à 80 → redescend à 79. Crash : au-dessus de 10 → touche 10 → remonte à 15.",
-    },
-    {
-      title: "Validation Spiderman v1",
-      text: "Même contrôle que Dalila : le pic des 81 bougies (Boom) ou le creux des 60 bougies (Crash) doit avoir été touché pendant la phase extrême de la MA 8, juste avant l'ordre.",
-    },
-    {
-      title: "Ordre & TP 62",
-      text: "TP 62 points · SL 0. Lots inchangés : 0,02 sur 6736239 et 2,00 sur 6096827.",
-    },
-    {
-      title: "Statut / Pause 09h-14h",
-      text: paused
-        ? manualPause
-          ? "Pause manuelle active : pas de nouvelle entrée."
-          : "Pause quotidienne 09h00–14h00 (Réunion) : pas de nouvelle entrée."
-        : "Hors pause 09h00–14h00. Les nouvelles entrées suivent la règle MA 8 et Spiderman v1.",
-    },
-    {
-      title: "Comptes 6736239 & 6096827",
-      text: `6736239 lot ${a673?.lot ?? "—"} · 6096827 lot ${a609?.lot ?? "—"}. Filtre RSI Crash > 50 conservé sur PI v1.02.`,
-    },
-  ];
+
+  const MARKETS_HUB = [
+    { symbol: "BOOM_100", corner: "tl", crash: false },
+    { symbol: "BOOM_200", corner: "tr", crash: false },
+    { symbol: "CRASH_100", corner: "bl", crash: true },
+    { symbol: "CRASH_200", corner: "br", crash: true },
+  ] as const;
+
+  function marketState(symbol: string): "valide" | "bloque" | "scan" {
+    let blocked = false;
+    for (const acc of [a673, a609]) {
+      const m = acc?.markets?.find((x) => x.symbol === symbol);
+      const v = (m?.spiderman_verdict || "").toLowerCase();
+      const dec = (acc?.decisions?.[symbol] || "").toUpperCase();
+      const acct = acc?.account || "";
+      const open = (chartTrades?.[acct]?.[symbol] || []).some((t) => t && t.robot === "pi_v102" && !t.closed);
+      if (v === "valide" || dec.startsWith("ORDRE") || open) return "valide";
+      if (v === "bloque") blocked = true;
+    }
+    return blocked ? "bloque" : "scan";
+  }
 
   return (
     <section className={`spiderman-hub mode-${mode}`} aria-label="Spiderman v1">
@@ -221,63 +235,80 @@ export function SpidermanV1({
         </div>
       </div>
 
-      <div className="spiderman-stage">
-        <svg className="spiderman-svg" viewBox="0 0 280 250" role="img" aria-label="Mascotte Spiderman v1">
-          <defs>
-            <radialGradient id="spBody" cx="38%" cy="32%" r="70%">
-              <stop offset="0%" stopColor="#4b5568" />
-              <stop offset="45%" stopColor="#1f2937" />
-              <stop offset="100%" stopColor="#05070c" />
-            </radialGradient>
-            <filter id="spGlow" x="-40%" y="-40%" width="180%" height="180%">
-              <feGaussianBlur stdDeviation="2.4" result="b" />
-              <feMerge>
-                <feMergeNode in="b" />
-                <feMergeNode in="SourceGraphic" />
-              </feMerge>
-            </filter>
-          </defs>
-          {LEGS.map((leg, i) => {
-            const side = leg.ex < 140 ? -1 : 1;
-            const bend = 26 + (i % 3) * 6;
-            const reach = 16 + (i % 2) * 6;
-            const d0 = "M " + leg.x + " " + leg.y + " Q " + leg.cx + " " + leg.cy + " " + leg.ex + " " + leg.ey;
-            const d1 = "M " + leg.x + " " + leg.y + " Q " + (leg.cx + side * bend) + " " + (leg.cy - bend * 0.55) + " " + (leg.ex + side * reach) + " " + (leg.ey - reach * 0.7);
-            const d2 = "M " + leg.x + " " + leg.y + " Q " + (leg.cx - side * bend * 0.7) + " " + (leg.cy + bend * 0.45) + " " + (leg.ex - side * reach * 0.55) + " " + (leg.ey + reach * 0.65);
-            const dur = (0.72 + (i % 4) * 0.14).toFixed(2) + "s";
-            const begin = (-i * 0.11).toFixed(2) + "s";
-            const motion = d0 + ";" + d1 + ";" + d2 + ";" + d0;
+      <div className="spiderman-cross">
+        <svg className="spiderman-legs-layer" viewBox="0 0 400 560" preserveAspectRatio="none" aria-hidden="true">
+          {LEGS_HUB.map((leg, i) => {
+            const state = marketState(leg.symbol);
+            const dur = (0.72 + (i % 4) * 0.12).toFixed(2) + "s";
+            const begin = (-i * 0.1).toFixed(2) + "s";
+            const values = state === "valide"
+              ? leg.scan + ";" + leg.touch + ";" + leg.touch + ";" + leg.scan
+              : state === "bloque"
+                ? leg.scan + ";" + leg.pull + ";" + leg.scan
+                : leg.scan + ";" + leg.scanWave + ";" + leg.scan;
+            const stroke = state === "valide" ? (leg.crash ? "#34d399" : "#fbbf24") : state === "bloque" ? "#fb7185" : "#67e8f9";
             return (
-              <g key={i} className={"spiderman-leg leg-" + i}>
-                <path d={d0} fill="none" stroke="#0f172a" strokeWidth="9" strokeLinecap="round">
-                  <animate attributeName="d" values={motion} dur={dur} begin={begin} repeatCount="indefinite" calcMode="spline" keySplines="0.4 0 0.2 1; 0.4 0 0.2 1; 0.4 0 0.2 1" />
+              <g key={i} className={"spiderman-leg state-" + state}>
+                <path d={state === "valide" ? leg.touch : leg.scan} fill="none" stroke="#0f172a" strokeWidth="8" strokeLinecap="round">
+                  <animate attributeName="d" values={values} dur={state === "valide" ? "1.05s" : dur} begin={begin} repeatCount="indefinite" />
                 </path>
-                <path d={d0} fill="none" stroke="#67e8f9" strokeWidth="3.2" strokeLinecap="round" opacity="0.95">
-                  <animate attributeName="d" values={motion} dur={dur} begin={begin} repeatCount="indefinite" calcMode="spline" keySplines="0.4 0 0.2 1; 0.4 0 0.2 1; 0.4 0 0.2 1" />
+                <path d={state === "valide" ? leg.touch : leg.scan} fill="none" stroke={stroke} strokeWidth="3.4" strokeLinecap="round">
+                  <animate attributeName="d" values={values} dur={state === "valide" ? "1.05s" : dur} begin={begin} repeatCount="indefinite" />
                 </path>
-                <circle r="3.4" fill="#a5f3fc" className="spiderman-spark">
-                  <animateMotion dur={dur} begin={begin} repeatCount="indefinite" path={d0} />
+                <circle r="4" fill={stroke} className="spiderman-spark">
+                  <animateMotion dur={state === "valide" ? "0.9s" : dur} begin={begin} repeatCount="indefinite" path={state === "valide" ? leg.touch : leg.scan} />
                 </circle>
               </g>
             );
           })}
-          <ellipse cx="140" cy="128" rx="58" ry="50" fill="url(#spBody)" stroke="#0b1220" strokeWidth="2" />
-          <ellipse cx="122" cy="108" rx="16" ry="10" fill="#ffffff" opacity="0.08" />
-          <g filter="url(#spGlow)" className="spiderman-eyes">
-            <ellipse cx="122" cy="126" rx="13" ry="18" fill="#f8fafc" />
-            <ellipse cx="158" cy="126" rx="13" ry="18" fill="#f8fafc" />
-            <ellipse className="spiderman-pupil" cx="124" cy="130" rx="5" ry="8" fill="#67e8f9" />
-            <ellipse className="spiderman-pupil" cx="160" cy="130" rx="5" ry="8" fill="#67e8f9" />
-          </g>
+          {MARKETS_HUB.map((m) => {
+            const state = marketState(m.symbol);
+            if (state !== "valide") return null;
+            const pt = TOUCH_POINT[m.corner];
+            return <circle key={m.symbol} cx={pt[0]} cy={pt[1]} r="9" className={m.crash ? "spiderman-touch crash" : "spiderman-touch boom"} />;
+          })}
         </svg>
 
-        <div className="spiderman-cards">
-          {cards.map((c) => (
-            <article key={c.title} className="spiderman-card">
-              <strong>{c.title}</strong>
-              <p>{c.text}</p>
-            </article>
-          ))}
+        <div className="spiderman-cross-grid">
+          {MARKETS_HUB.slice(0, 2).map((m) => {
+            const state = marketState(m.symbol);
+            return (
+              <article key={m.symbol} className={"spiderman-market " + state}>
+                <strong>{m.symbol}</strong>
+                <span>PI v1.02 · lot 0,02</span>
+                <span className="muted">TP 62 pts · pas de stop loss · M1</span>
+                <span className="spiderman-market-state">{state === "valide" ? "Spiderman v1 touche : analyse validée" : state === "bloque" ? "Spiderman v1 : bloqué" : "Récepteurs en analyse"}</span>
+              </article>
+            );
+          })}
+          <div className="spiderman-center">
+            <svg className="spiderman-body" viewBox="0 0 160 140" role="img" aria-label="Spiderman v1 au centre des 4 marchés">
+              <defs>
+                <radialGradient id="spBody" cx="38%" cy="32%" r="70%">
+                  <stop offset="0%" stopColor="#4b5568" />
+                  <stop offset="45%" stopColor="#1f2937" />
+                  <stop offset="100%" stopColor="#05070c" />
+                </radialGradient>
+              </defs>
+              <ellipse cx="80" cy="72" rx="58" ry="50" fill="url(#spBody)" stroke="#0b1220" strokeWidth="2" />
+              <ellipse cx="62" cy="52" rx="16" ry="10" fill="#ffffff" opacity="0.08" />
+              <ellipse cx="62" cy="72" rx="13" ry="18" fill="#f8fafc" />
+              <ellipse cx="98" cy="72" rx="13" ry="18" fill="#f8fafc" />
+              <ellipse className="spiderman-pupil" cx="64" cy="76" rx="5" ry="8" fill="#67e8f9" />
+              <ellipse className="spiderman-pupil" cx="100" cy="76" rx="5" ry="8" fill="#67e8f9" />
+            </svg>
+          </div>
+          {MARKETS_HUB.slice(2).map((m) => {
+            const state = marketState(m.symbol);
+            return (
+              <article key={m.symbol} className={"spiderman-market " + state}>
+                <strong>{m.symbol}</strong>
+                <span>PI v1.02 · lot 0,02</span>
+                <span className="muted">TP 62 pts · pas de stop loss · M1</span>
+                <span className="spiderman-market-state">{state === "valide" ? "Spiderman v1 touche : analyse validée" : state === "bloque" ? "Spiderman v1 : bloqué" : "Récepteurs en analyse"}</span>
+              </article>
+            );
+          })}
         </div>
       </div>
 

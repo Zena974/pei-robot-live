@@ -91,7 +91,7 @@ export function VerifierRobot({
         </div>
       </div>
 
-      <div className="verifier-markets" aria-label="Alignement des 4 marchés">
+      {!piLabels && <div className="verifier-markets" aria-label="Alignement des 4 marchés">
         {report.rows.map((r) => (
           <div className={`vm ${piLabels ? "wait" : r.aligned ? "ok" : "wait"}`} key={r.symbol} title={piLabels ? "PI v1.02 · lot 0,02 · TP 62 pts · pas de stop loss · M1 · MA 8 seule (Boom 80 → 79, Crash 10 → 15) · échelle 0-100 sur 81 bougies M1 sur Boom, 60 sur Crash" : r.known ? `${r.side === "VENTE" ? "Pic" : "Creux"} MACD ${fmt1(r.waveExtreme)} · seuil ${r.side === "VENTE" ? "" : "-"}${fmt1(r.threshold)}` : "Données pas encore reçues"}>
             <strong>{piLabels ? r.symbol : `${r.aligned ? "✅" : "⏳"} ${r.symbol}`}</strong>
@@ -109,7 +109,7 @@ export function VerifierRobot({
           </div>
         ))}
         {report.rows.length === 0 && <p className="muted small">Aucun marché reçu pour le moment.</p>}
-      </div>
+      </div>}
       {piLabels ? (
         <p className="muted small verifier-rules">PI v1.02 sur BOOM_100, BOOM_200, CRASH_100 et CRASH_200 · Lot 0,02 · TP 62 pts · pas de stop loss · M1 · MA 8 seule (Boom 80 → 79, Crash 10 → 15) · échelle 0-100 sur 81 bougies M1 sur Boom, 60 sur Crash.</p>
       ) : (
