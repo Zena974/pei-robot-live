@@ -142,8 +142,8 @@ export function validateMarket(sym: string, m: DalilaMarket | undefined, nowMs: 
     const seq = ma8SeqState(sym, levels);
     const cross = seq.signal;
     const side = boom
-      ? cur >= 80 ? "MA 8 au-dessus de 80" : cur <= 79 ? "MA 8 à 79 ou sous 79" : "MA 8 entre 79 et 80"
-      : cur <= 10 ? "MA 8 à 10 ou sous 10" : cur >= 15 ? "MA 8 à 15 ou au-dessus de 15" : "MA 8 entre 10 et 15";
+      ? cur >= 90 ? "MA 8 au-dessus de 90" : cur <= 89 ? "MA 8 à 89 ou sous 89" : "MA 8 entre 89 et 90"
+      : cur <= 9 ? "MA 8 à 9 ou sous 9" : cur >= 10 ? "MA 8 à 10 ou au-dessus de 10" : "MA 8 entre 9 et 10";
     checks.push({
       label: "MA 8",
       state: cross ? "ok" : "wait",
@@ -152,30 +152,30 @@ export function validateMarket(sym: string, m: DalilaMarket | undefined, nowMs: 
     if (boom) {
       if (cross) {
         tone = "ok";
-        title = "Vente : la MA 8 est montée à 80 puis redescendue à 79";
+        title = "Vente : la MA 8 est montée à 90 puis redescendue à 89";
       } else if (seq.step === 2) {
         tone = "wait";
-        title = "Attente vente : MA 8 montée à 80, doit redescendre à 79";
+        title = "Attente vente : MA 8 montée à 90, doit redescendre à 89";
       } else if (seq.step === 1) {
         tone = "wait";
-        title = "Attente vente : MA 8 sous 80, doit monter à 80 puis redescendre à 79";
+        title = "Attente vente : MA 8 sous 90, doit monter à 90 puis redescendre à 89";
       } else {
         tone = "wait";
-        title = "Attente vente : MA 8 doit d'abord passer sous 80, puis monter à 80, puis redescendre à 79";
+        title = "Attente vente : MA 8 doit d'abord passer sous 90, puis monter à 90, puis redescendre à 89";
       }
     } else {
       if (cross) {
         tone = "ok";
-        title = "Achat : la MA 8 a touché 10 puis est remontée à 15";
+        title = "Achat : la MA 8 a touché 9 puis est remontée à 10";
       } else if (seq.step === 2) {
         tone = "wait";
-        title = "Attente achat : MA 8 a touché 10, doit remonter à 15";
+        title = "Attente achat : MA 8 a touché 9, doit remonter à 10";
       } else if (seq.step === 1) {
         tone = "wait";
-        title = "Attente achat : MA 8 au-dessus de 10, doit toucher 10 puis remonter à 15";
+        title = "Attente achat : MA 8 au-dessus de 9, doit toucher 9 puis remonter à 10";
       } else {
         tone = "wait";
-        title = "Attente achat : MA 8 doit d'abord passer au-dessus de 10, puis toucher 10, puis remonter à 15";
+        title = "Attente achat : MA 8 doit d'abord passer au-dessus de 9, puis toucher 9, puis remonter à 10";
       }
     }
   }
@@ -213,7 +213,7 @@ export function toCandles(samples: PriceSample[] | undefined): Candle[] {
 // CDC-187 : fenetre MA 8 sous les bougies des petits graphiques de Dalila (Roland 20/12 23:42, affichage seulement).
 // Meme calcul que le robot spike : EMA 8 sur Close, bougies M5, decalage 1 ;
 // echelle 0-100 sur fenetre glissante = 15 dernieres bougies M5 fermees + bougie en cours (CDC-203, comme MA8_WINDOW 15 du robot) ;
-// niveau = 100 x (MA - plus bas) / (plus haut - plus bas), sans marge. Niveaux 10 et 80 traces, ligne jaune.
+// niveau = 100 x (MA - plus bas) / (plus haut - plus bas), sans marge. Niveaux 9 et 90 traces, ligne jaune.
 export type M5Bars = Record<string, [number, number, number, number, number][]>;
 
 const MA8_WINDOW = 15; // ancien defaut M5, plus utilise pour la courbe SpikeCounter
@@ -247,26 +247,26 @@ export function ma8Levels(bars: [number, number, number, number, number][], win:
 // CDC-202 : ronds verts sur les graphiques de Dalila a chaque signal MA 8 regle 3 etapes (Roland 23/12), affichage seulement.
 // Meme regle et memes comparaisons que PEI_SpikeCounter_v100 (etat memorise sur les bougies cloturees) :
 // CDC-204 (Roland 23/12 10:16) : nouveaux niveaux 79 (Boom) et 15 (Crash).
-// Boom (vente)  : sous 80 (< 80) -> monte a 80 (>= 80) -> redescend a 79 (<= 79)
-// Crash (achat) : au-dessus de 10 (> 10) -> touche 10 (<= 10) -> remonte a 15 (>= 15)
-// Entre 79 et 80 (Boom, etat 2) et entre 10 et 15 (Crash, etat 2) : l'etat reste 2.
+// Boom (vente)  : sous 90 (< 90) -> monte a 90 (>= 90) -> redescend a 89 (<= 89)
+// Crash (achat) : au-dessus de 9 (> 9) -> touche 9 (<= 9) -> remonte a 10 (>= 10)
+// Entre 89 et 90 (Boom, etat 2) et entre 9 et 10 (Crash, etat 2) : l'etat reste 2.
 function ma8BoomStep(before: number, v: number): number {
-  if (before === 0 && v < 80) return 1;
-  if (before === 1 && v >= 80) return 2;
-  if (before === 2 && v <= 79) return 1;
+  if (before === 0 && v < 90) return 1;
+  if (before === 1 && v >= 90) return 2;
+  if (before === 2 && v <= 89) return 1;
   return before;
 }
 function ma8CrashStep(before: number, v: number): number {
-  if (before === 0 && v > 10) return 1;
-  if (before === 1 && v <= 10) return 2;
-  if (before === 2 && v >= 15) return 1;
+  if (before === 0 && v > 9) return 1;
+  if (before === 1 && v <= 9) return 2;
+  if (before === 2 && v >= 10) return 1;
   return before;
 }
 function ma8Step(boom: boolean, before: number, v: number): number {
   return boom ? ma8BoomStep(before, v) : ma8CrashStep(before, v);
 }
 function ma8Signal(boom: boolean, before: number, v: number): boolean {
-  return boom ? before === 2 && v <= 79 : before === 2 && v >= 15;
+  return boom ? before === 2 && v <= 89 : before === 2 && v >= 10;
 }
 
 // Etat rejoue sur tout l'historique des niveaux MA 8 disponibles (meme calcul 15 bougies M5 que le robot).
@@ -323,17 +323,17 @@ export function Ma8Panel({ sym, bars }: { sym: string; bars: [number, number, nu
   return (
     <div className="dalila-chart dalila-ma8">
       <svg viewBox={"0 0 " + W + " " + H} role="img" aria-label={"MA 8 échelle 0-100 " + label(sym)}>
-        {[80, 10].map((lv) => (
+        {[90, 9].map((lv) => (
           <g key={lv}>
             <line x1={padL} x2={W - padR} y1={y(lv)} y2={y(lv)} className="dalila-ma8-level" />
-            <text x={W - padR + 3} y={y(lv) + (lv === 80 ? -1 : 6)} className="dalila-axis">{lv}</text>
+            <text x={W - padR + 3} y={y(lv) + (lv === 90 ? -1 : 6)} className="dalila-axis">{lv}</text>
           </g>
         ))}
-        {/* CDC-204 : niveaux jaunes 79 (Boom, entree vente) et 15 (Crash, entree achat), Roland 23/12 10:16 */}
-        {[79, 15].map((lv) => (
+        {/* CDC-204 : niveaux jaunes 89 (Boom, entree vente) et 10 (Crash, entree achat), Roland 23/12 10:16 */}
+        {[89, 10].map((lv) => (
           <g key={"y" + lv}>
             <line x1={padL} x2={W - padR} y1={y(lv)} y2={y(lv)} className="dalila-ma8-level-yellow" />
-            <text x={W - padR + 3} y={y(lv) + (lv === 79 ? 6.5 : -1.5)} className="dalila-axis dalila-axis-yellow">{lv}</text>
+            <text x={W - padR + 3} y={y(lv) + (lv === 89 ? 6.5 : -1.5)} className="dalila-axis dalila-axis-yellow">{lv}</text>
           </g>
         ))}
         {[0, 50, 100].map((lv) => (
@@ -356,7 +356,7 @@ export function Ma8Panel({ sym, bars }: { sym: string; bars: [number, number, nu
         )}
       </svg>
       <div className="dalila-chart-legend small muted">
-        <span className="dalila-signal-key">○ signal MA 8 (Boom : 80 puis 79 · Crash : 10 puis 15)</span> · <span className="dalila-level-yellow-key">- - 79 / 15</span> · MA 8 jaune (EMA 8, clôture, M1, décalage 1) · échelle 0-100 sur {ma8Win} bougies M1 fermées + bougie en cours · niveau actuel {lastLv.toFixed(1)}
+        <span className="dalila-signal-key">○ signal MA 8 (Boom : 90 puis 89 · Crash : 9 puis 10)</span> · <span className="dalila-level-yellow-key">- - 89 / 10</span> · MA 8 jaune (EMA 8, clôture, M1, décalage 1) · échelle 0-100 sur {ma8Win} bougies M1 fermées + bougie en cours · niveau actuel {lastLv.toFixed(1)}
       </div>
     </div>
   );
@@ -519,7 +519,7 @@ export function MiniCandles({
         />
       </svg>
       <div className="dalila-chart-legend small muted">
-        <span className="dalila-signal-key">○ signal MA 8 (Boom : 80 puis 79 · Crash : 10 puis 15)</span> · Bougies M5 · <span className="dalila-ma8-key">— MA 8</span> (EMA 8, clôture M5) · {hm(first)} → {hm(last)} · ▲ spike ≥ {RULE_MIN_PTS} pts vu sur le graphique · ┊ dernier spike du robot
+        <span className="dalila-signal-key">○ signal MA 8 (Boom : 90 puis 89 · Crash : 9 puis 10)</span> · Bougies M5 · <span className="dalila-ma8-key">— MA 8</span> (EMA 8, clôture M5) · {hm(first)} → {hm(last)} · ▲ spike ≥ {RULE_MIN_PTS} pts vu sur le graphique · ┊ dernier spike du robot
         <TradeDotsLegend />
         {stale ? " · prix non à jour" : ""}
       </div>
@@ -727,7 +727,7 @@ export default function DalilaPanel({
         })}
       </div>
       <p className="muted small">
-        Cette page affiche seulement : elle ne passe aucun ordre et ne change aucun réglage. Depuis le 21/12 07:19, l'entrée suit la MA 8. La MA 8 est l'exponentielle période 8 sur la clôture M1, décalage 1, mise à l'échelle de 0 à 100 sur les 70 dernières bougies M1 fermées sur Boom, 60 sur Crash, plus la bougie en cours. Sur Boom, vente quand la MA 8 était sous 80, est montée à 80 ou au-dessus, puis redescend à 79 ou en dessous. Sur Crash, achat quand la MA 8 était au-dessus de 10, est descendue toucher 10 ou en dessous, puis remonte à 15 ou au-dessus. Le spike ne décide plus l'entrée. Graphiques : bougies M5 de PEI_Observer (60 dernières bougies M5), avec la MA 8 (EMA 8 sur la clôture M5) tracée sur les bougies ; un spike très bref peut y être plus petit qu'en réel.
+        Cette page affiche seulement : elle ne passe aucun ordre et ne change aucun réglage. Depuis le 21/12 07:19, l'entrée suit la MA 8. La MA 8 est l'exponentielle période 8 sur la clôture M1, décalage 1, mise à l'échelle de 0 à 100 sur les 70 dernières bougies M1 fermées sur Boom, 60 sur Crash, plus la bougie en cours. Sur Boom, vente quand la MA 8 était sous 90, est montée à 90 ou au-dessus, puis redescend à 89 ou en dessous. Sur Crash, achat quand la MA 8 était au-dessus de 9, est descendue toucher 9 ou en dessous, puis remonte à 10 ou au-dessus. Le spike ne décide plus l'entrée. Graphiques : bougies M5 de PEI_Observer (60 dernières bougies M5), avec la MA 8 (EMA 8 sur la clôture M5) tracée sur les bougies ; un spike très bref peut y être plus petit qu'en réel.
       </p>
     </section>
   );

@@ -20,7 +20,7 @@ function path(values: number[], x: (i: number) => number, y: (v: number) => numb
 
 /** Mini sous-graphique MACD(12,26,9) seul (Radio v12 : ADX retiré à la demande de Roland). */
 // CDC-207 (Roland 24/12) : sur la page principale (Robot PI), la courbe MA 8 jaune M1 (echelle 0-100),
-// les niveaux 10 / 80 (et 15 / 79) et les ronds verts des signaux MA 8 sont dessines DANS la fenetre MACD.
+// les niveaux 9 / 90 (et 10 / 89) et les ronds verts des signaux MA 8 sont dessines DANS la fenetre MACD.
 // Meme calcul que la page /spikes (ma8Levels / ma8SignalTimes). Axe MA 8 a droite (0-100). Affichage seulement.
 export function MacdAdxChart({ market, ma8Bars }: { market: MarketState; ma8Bars?: [number, number, number, number, number][] }) {
   const series: IndicatorPoint[] = (market.indicatorSeries ?? []).filter(
@@ -110,16 +110,16 @@ export function MacdAdxChart({ market, ma8Bars }: { market: MarketState; ma8Bars
         <path d={path(signal, x, y)} fill="none" stroke="#fb923c" strokeWidth={1} />
         {ma8Shown.length > 0 && (
           <g className="macd-ma8-overlay">
-            {[80, 10].map((lv) => (
+            {[90, 9].map((lv) => (
               <g key={"l" + lv}>
                 <line x1={PAD_L} x2={W - PAD_R} y1={yMa(lv)} y2={yMa(lv)} stroke="#9aa3b2" strokeWidth={0.6} strokeDasharray="3 3" opacity={0.8} />
-                <text x={W - PAD_R + 3} y={yMa(lv) + (lv === 80 ? -1 : 6)} fontSize={7} fill="#9aa3b2" fontFamily="ui-monospace, monospace">{lv}</text>
+                <text x={W - PAD_R + 3} y={yMa(lv) + (lv === 90 ? -1 : 6)} fontSize={7} fill="#9aa3b2" fontFamily="ui-monospace, monospace">{lv}</text>
               </g>
             ))}
-            {[79, 15].map((lv) => (
+            {[89, 10].map((lv) => (
               <g key={"y" + lv}>
                 <line x1={PAD_L} x2={W - PAD_R} y1={yMa(lv)} y2={yMa(lv)} stroke="#facc15" strokeWidth={0.8} strokeDasharray="3 2" opacity={0.9} />
-                <text x={W - PAD_R + 3} y={yMa(lv) + (lv === 79 ? 6.5 : -1.5)} fontSize={7} fill="#facc15" fontFamily="ui-monospace, monospace">{lv}</text>
+                <text x={W - PAD_R + 3} y={yMa(lv) + (lv === 89 ? 6.5 : -1.5)} fontSize={7} fill="#facc15" fontFamily="ui-monospace, monospace">{lv}</text>
               </g>
             ))}
             {[0, 100].map((lv) => (
