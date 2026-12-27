@@ -14,6 +14,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { TradeDots, TradeDotsLegend, tradePriceExtent, type ChartTrade } from "@/components/TradeDots";
+import { SpikeEntryBilanBox, type SpikeEntryBilan } from "@/components/SpidermanV1";
 
 export type DalilaMarket = {
   symbol: string;
@@ -634,6 +635,7 @@ export default function DalilaPanel({
   nowMs,
   accountLabel,
   tradesBySymbol,
+  entryBilan,
 }: {
   markets: DalilaMarket[];
   prices: PriceSamples | null | undefined;
@@ -642,6 +644,7 @@ export default function DalilaPanel({
   nowMs: number;
   accountLabel: string;
   tradesBySymbol?: Record<string, ChartTrade[]> | null; // CDC-218
+  entryBilan?: SpikeEntryBilan; // CDC-244
 }) {
   const bySymbol = useMemo(() => new Map(markets.map((m) => [m.symbol, m])), [markets]);
   const verdicts = useMemo(() => DALILA_MARKETS.map((s) => validateMarket(s, bySymbol.get(s), nowMs, m1bars?.[s])), [bySymbol, nowMs, m1bars]);
@@ -780,6 +783,7 @@ export default function DalilaPanel({
               </header>
               <MiniCandles sym={sym} samples={prices?.[sym]} bars={m5bars?.[sym]} ma8Bars={m1bars?.[sym]} lastSpikeBarMs={lastBar} nowMs={nowMs} trades={tradesBySymbol?.[sym]} />
               <Ma8Panel sym={sym} bars={m1bars?.[sym]} />
+              <SpikeEntryBilanBox sym={sym} bilan={entryBilan ?? null} />
               <ul className="dalila-checks">
                 {v.checks.map((c) => (
                   <li key={c.label} className={"chk-" + c.state}>

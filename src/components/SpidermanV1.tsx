@@ -513,3 +513,236 @@ export function SpidermanV1({
     </section>
   );
 }
+
+// CDC-244 (Roland 28/12/2026) : bilan du jour des bonnes et mauvaises entrees SpikeCounter (affichage seul).
+export const GOOD_ENTRY_THRESHOLD_PTS = 100;
+
+export type SpikeEntryEval = {
+  entry_time_reu: string;
+  time_hm: string;
+  side: "sell" | "buy";
+  entry_price: number;
+  extreme_price: number;
+  extreme_time_hm: string;
+  extreme_kind: "pic" | "creux";
+  gap_pts: number;
+  good: boolean;
+};
+
+export type SpikeMarketBilan = {
+  symbol: string;
+  good: number;
+  bad: number;
+  total: number;
+  entries: SpikeEntryEval[];
+};
+
+export type SpikeEntryBilan = {
+  date_reu?: string;
+  threshold_pts?: number;
+  updated_at_reu?: string;
+  total?: { good: number; bad: number; total: number };
+  markets?: Record<string, SpikeMarketBilan>;
+} | null;
+
+function fmtPts(v: number): string {
+  return Math.round(v).toLocaleString("fr-FR");
+}
+
+function bilanCard(sym: string, mk: SpikeMarketBilan | undefined, threshold: number) {
+  const good = mk?.good ?? 0;
+  const bad = mk?.bad ?? 0;
+  const entries = mk?.entries ?? [];
+  const state: "valide" | "bloque" | "scan" =
+    entries.length === 0 ? "scan" : bad === 0 ? "valide" : "bloque";
+  return (
+    <article key={sym} className={"spiderman-market spiderman-bilan-card " + state}>
+      <strong>{sym}</strong>
+      <div className="bilan-counts">
+        <span className="bilan-good">✅ {good} bonne{good > 1 ? "s" : ""}</span>
+        <span className="bilan-sep">·</span>
+        <span className="bilan-bad">❌ {bad} mauvaise{bad > 1 ? "s" : ""}</span>
+      </div>
+      <span className="muted small">seuil {threshold} pts</span>
+      {entries.length === 0 ? (
+        <span className="muted small">Aucune entrée aujourd&apos;hui</span>
+      ) : (
+        <ul className="bilan-entries">
+          {entries.map((e) => (
+            <li
+              key={e.entry_time_reu + "-" + e.entry_price}
+              className={e.good ? "is-good" : "is-bad"}
+              title={
+                e.time_hm +
+                " · entrée " +
+                fmtPts(e.entry_price) +
+                " · " +
+                e.extreme_kind +
+                " " +
+                fmtPts(e.extreme_price) +
+                " (" +
+                e.extreme_time_hm +
+                ") · écart " +
+                fmtPts(e.gap_pts) +
+                " pts"
+              }
+            >
+              <span>{e.time_hm}</span>
+              <span>{fmtPts(e.gap_pts)} pts</span>
+              <span>{e.good ? "✅" : "❌"}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </article>
+  );
+}
+
+export function SpidermanSpikeBilan({ bilan }: { bilan: SpikeEntryBilan }) {
+  const threshold = bilan?.threshold_pts ?? GOOD_ENTRY_THRESHOLD_PTS;
+  const totGood = bilan?.total?.good ?? 0;
+  const totBad = bilan?.total?.bad ?? 0;
+  const totAll = bilan?.total?.total ?? 0;
+  const smile = totGood > 0 && totBad === 0;
+  const mode = totAll === 0 ? "idle" : totBad > 0 ? "block" : "reach";
+
+  const MARKETS_HUB = [
+    { symbol: "BOOM_100", corner: "tl", crash: false },
+    { symbol: "BOOM_200", corner: "tr", crash: false },
+    { symbol: "CRASH_100", corner: "bl", crash: true },
+    { symbol: "CRASH_200", corner: "br", crash: true },
+  ] as const;
+
+  function cardState(symbol: string): "valide" | "bloque" | "scan" {
+    const mk = bilan?.markets?.[symbol];
+    if (!mk || mk.total === 0) return "scan";
+    return mk.bad === 0 ? "valide" : "bloque";
+  }
+
+  return (
+    <section className={"spiderman-hub spiderman-bilan-hub mode-" + mode} aria-label="Spiderman v1 — Bilan entrées SpikeCounter du jour">
+      <div className="spiderman-head">
+        <div>
+          <div className="kicker">SpikeCounter</div>
+          <h2>Spiderman v1 · Bilan des entrées du jour</h2>
+          <p className="small muted">
+            Affichage seulement : bonnes et mauvaises entrées du jour (seuil {threshold} pts du vrai pic sur Boom ou du vrai creux sur Crash). Aucune validation ni analyse.
+          </p>
+        </div>
+        <div className="bilan-total-badges">
+          <span className="badge ok">✅ {totGood} bonne{totGood > 1 ? "s" : ""}</span>
+          <span className="badge err">❌ {totBad} mauvaise{totBad > 1 ? "s" : ""}</span>
+          <span className="badge">seuil {threshold} pts</span>
+        </div>
+      </div>
+
+      <div className="spiderman-cross">
+        <svg className="spiderman-legs-layer" viewBox="0 0 400 560" preserveAspectRatio="none" aria-hidden="true">
+          <defs>
+            <linearGradient id="spTentacleBilan" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#6b778c" />
+              <stop offset="42%" stopColor="#243044" />
+              <stop offset="100%" stopColor="#0b1220" />
+            </linearGradient>
+            <linearGradient id="spTentacleShineBilan" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#dbeafe" stopOpacity="0.55" />
+              <stop offset="45%" stopColor="#67e8f9" stopOpacity="0.18" />
+              <stop offset="100%" stopColor="#020617" stopOpacity="0" />
+            </linearGradient>
+          </defs>
+          {LEGS_HUB.map((leg, i) => {
+            const state = cardState(leg.symbol);
+            const dur = (0.82 + (i % 4) * 0.12).toFixed(2) + "s";
+            const begin = (-i * 0.11).toFixed(2) + "s";
+            const centers = state === "valide"
+              ? [leg.scan, leg.touch, leg.touch, leg.scan]
+              : state === "bloque"
+                ? [leg.scan, leg.pull, leg.scan]
+                : [leg.scan, leg.scanWave, leg.scan];
+            const bodyValues = centers.map((c) => tentacleOutline(c, 36)).join(";");
+            const shineValues = centers.map((c) => tentacleOutline(c, 36, 9)).join(";");
+            const baseCenter = state === "valide" ? leg.touch : leg.scan;
+            const rim = state === "valide" ? (leg.crash ? "#34d399" : "#fbbf24") : state === "bloque" ? "#fb7185" : "#7dd3fc";
+            return (
+              <g key={i} className={"spiderman-leg state-" + state}>
+                <path d={tentacleOutline(baseCenter, 36)} fill="url(#spTentacleBilan)" stroke={rim} strokeWidth="0.6" strokeOpacity="0.55" strokeLinejoin="round">
+                  <animate attributeName="d" values={bodyValues} dur={state === "valide" ? "1.1s" : dur} begin={begin} repeatCount="indefinite" />
+                </path>
+                <path d={tentacleOutline(baseCenter, 36, 9)} fill="url(#spTentacleShineBilan)" opacity="0.85">
+                  <animate attributeName="d" values={shineValues} dur={state === "valide" ? "1.1s" : dur} begin={begin} repeatCount="indefinite" />
+                </path>
+                {[0.22, 0.38, 0.54, 0.68].map((t, k) => {
+                  const pts = centers.map((c) => {
+                    const [p0, p1, p2] = parseQuad(c);
+                    return quadPoint(p0, p1, p2, t);
+                  });
+                  const cxValues = pts.map((pt) => pt.x.toFixed(1)).join(";");
+                  const cyValues = pts.map((pt) => pt.y.toFixed(1)).join(";");
+                  return (
+                    <circle key={k} cx={pts[0].x.toFixed(1)} cy={pts[0].y.toFixed(1)} r={(3.6 - k * 0.55).toFixed(1)} fill="#1e293b" stroke={rim} strokeWidth="0.8" strokeOpacity="0.5">
+                      <animate attributeName="cx" values={cxValues} dur={state === "valide" ? "1.1s" : dur} begin={begin} repeatCount="indefinite" />
+                      <animate attributeName="cy" values={cyValues} dur={state === "valide" ? "1.1s" : dur} begin={begin} repeatCount="indefinite" />
+                    </circle>
+                  );
+                })}
+                <circle r="3.2" fill={rim} className="spiderman-spark">
+                  <animateMotion dur={state === "valide" ? "0.95s" : dur} begin={begin} repeatCount="indefinite" path={baseCenter} />
+                </circle>
+              </g>
+            );
+          })}
+          {MARKETS_HUB.map((m) => {
+            const state = cardState(m.symbol);
+            if (state !== "valide") return null;
+            const pt = TOUCH_POINT[m.corner];
+            return <circle key={m.symbol} cx={pt[0]} cy={pt[1]} r="9" className={m.crash ? "spiderman-touch crash" : "spiderman-touch boom"} />;
+          })}
+        </svg>
+
+        <div className="spiderman-cross-grid">
+          {MARKETS_HUB.slice(0, 2).map((m) => bilanCard(m.symbol, bilan?.markets?.[m.symbol], threshold))}
+          <div className="spiderman-center">
+            <SpidermanFace smile={smile} />
+          </div>
+          {MARKETS_HUB.slice(2).map((m) => bilanCard(m.symbol, bilan?.markets?.[m.symbol], threshold))}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+export function SpikeEntryBilanBox({ sym, bilan }: { sym: string; bilan: SpikeEntryBilan }) {
+  const threshold = bilan?.threshold_pts ?? GOOD_ENTRY_THRESHOLD_PTS;
+  const mk = bilan?.markets?.[sym];
+  const good = mk?.good ?? 0;
+  const bad = mk?.bad ?? 0;
+  const entries = mk?.entries ?? [];
+  return (
+    <div className="spike-bilan-box">
+      <div className="spike-bilan-head">
+        <strong>Bilan entrées SpikeCounter du jour</strong>
+        <span className="bilan-counts">
+          <span className="bilan-good">✅ {good} bonne{good > 1 ? "s" : ""}</span>
+          <span className="bilan-sep">·</span>
+          <span className="bilan-bad">❌ {bad} mauvaise{bad > 1 ? "s" : ""}</span>
+          <span className="muted small"> · seuil {threshold} pts</span>
+        </span>
+      </div>
+      {entries.length === 0 ? (
+        <p className="muted small" style={{ margin: "4px 0 0" }}>Aucune entrée SpikeCounter aujourd&apos;hui sur {sym.replace("_", " ")}.</p>
+      ) : (
+        <ul className="spike-bilan-list">
+          {entries.map((e) => (
+            <li key={e.entry_time_reu + "-" + e.entry_price} className={e.good ? "is-good" : "is-bad"}>
+              <span className="sb-time">{e.time_hm}</span>
+              <span className="sb-px">{e.side === "sell" ? "vente" : "achat"} {fmtPts(e.entry_price)}</span>
+              <span className="sb-ext">{e.extreme_kind} {fmtPts(e.extreme_price)} ({e.extreme_time_hm})</span>
+              <span className="sb-gap">écart {fmtPts(e.gap_pts)} pts</span>
+              <span className="sb-tag">{e.good ? "✅ bonne" : "❌ mauvaise"}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}

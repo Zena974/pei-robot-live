@@ -914,3 +914,88 @@ a.chip { text-decoration: none; display: inline-flex; align-items: center; }
 @media (prefers-reduced-motion: reduce) {
   .spiderman-face .sp-blink { animation: none; }
 }
+
+/* CDC-244 : bilan du jour des bonnes et mauvaises entrees SpikeCounter (Spiderman bilan + encart sous graphique) */
+.bilan-total-badges {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.bilan-counts {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  flex-wrap: wrap;
+  font-weight: 700;
+  font-size: 0.9rem;
+}
+.bilan-good { color: #34d399; }
+.bilan-bad { color: #fb7185; }
+.bilan-sep { color: #64748b; }
+.spiderman-bilan-card {
+  gap: 4px;
+}
+.bilan-entries {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 0.78rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+.bilan-entries li {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: rgba(15, 23, 42, 0.55);
+}
+.bilan-entries li.is-good { color: #6ee7b7; border-left: 2px solid #34d399; }
+.bilan-entries li.is-bad { color: #fda4af; border-left: 2px solid #fb7185; }
+.spike-bilan-box {
+  margin-top: 8px;
+  padding: 8px 10px;
+  background: #070b12;
+  border: 1px solid #1d2430;
+  border-radius: 8px;
+}
+.spike-bilan-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 0.85rem;
+}
+.spike-bilan-list {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.78rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+.spike-bilan-list li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  align-items: center;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: rgba(15, 23, 42, 0.7);
+}
+.spike-bilan-list li.is-good { border-left: 3px solid #34d399; }
+.spike-bilan-list li.is-bad { border-left: 3px solid #fb7185; }
+.spike-bilan-list .sb-time { font-weight: 700; color: #e2e8f0; }
+.spike-bilan-list .sb-px { color: #cbd5e1; }
+.spike-bilan-list .sb-ext { color: #94a3b8; }
+.spike-bilan-list .sb-gap { font-weight: 700; color: #f8fafc; }
+.spike-bilan-list li.is-good .sb-tag { color: #34d399; font-weight: 700; margin-left: auto; }
+.spike-bilan-list li.is-bad .sb-tag { color: #fb7185; font-weight: 700; margin-left: auto; }

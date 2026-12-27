@@ -5,6 +5,7 @@ import { SpikeLotControl } from "@/components/SpikeLotControl";
 import { useCallback, useEffect, useState } from "react";
 import DalilaPanel, { type DalilaMarket, type PriceSamples, type M5Bars } from "./dalila";
 import { tradesFor, type ChartTradesByAccount } from "@/components/TradeDots";
+import { SpidermanSpikeBilan, type SpikeEntryBilan } from "@/components/SpidermanV1";
 
 type SpikeMarket = {
   symbol: string;
@@ -124,7 +125,7 @@ function lotLabel(v: number): string {
 
 export type SpikesInitial = {
   updatedAt: string | null;
-  spike_counters: { markets?: SpikeMarket[]; lu_a?: string | null } | null;
+  spike_counters: { markets?: SpikeMarket[]; lu_a?: string | null; entry_bilan?: SpikeEntryBilan } | null;
   account?: AccountSnap | null;
   accounts?: Record<string, AccountEntry> | null;
   price_samples?: PriceSamples | null;
@@ -152,6 +153,8 @@ export default function SpikesPage({ initial = null, renderedAt }: { initial?: S
   const [m1bars, setM1bars] = useState<M5Bars | null>(initial?.m1_bars ?? null);
   // CDC-218 : trades reconstruits par le pont (points d'entree et points rouges de fermeture)
   const [chartTrades, setChartTrades] = useState<ChartTradesByAccount>(null);
+  // CDC-244 : bilan du jour des bonnes et mauvaises entrees SpikeCounter
+  const [entryBilan, setEntryBilan] = useState<SpikeEntryBilan>(initial?.spike_counters?.entry_bilan ?? null);
 
   // CDC-167 : compte affiche (?compte=6002856 ou memorise), defaut 6736239
   useEffect(() => {
@@ -223,6 +226,8 @@ export default function SpikesPage({ initial = null, renderedAt }: { initial?: S
       if (data.m1_bars) setM1bars(data.m1_bars);
       const ct = (data.spike_counters as unknown as { chart_trades?: ChartTradesByAccount } | null)?.chart_trades;
       if (ct && typeof ct === "object") setChartTrades(ct);
+      const eb = (data.spike_counters as unknown as { entry_bilan?: SpikeEntryBilan } | null)?.entry_bilan;
+      if (eb && typeof eb === "object") setEntryBilan(eb);
       else void loadPrices();
       setError(null);
     } catch (e) {
@@ -341,6 +346,8 @@ export default function SpikesPage({ initial = null, renderedAt }: { initial?: S
         {error && <p className="erreur">Lecture impossible : {error}</p>}
       </header>
 
+      <SpidermanSpikeBilan bilan={entryBilan} />
+
       <DalilaPanel
         markets={shownMarkets as unknown as DalilaMarket[]}
         prices={prices}
@@ -349,6 +356,7 @@ export default function SpikesPage({ initial = null, renderedAt }: { initial?: S
         nowMs={nowMs}
         accountLabel={selected}
         tradesBySymbol={Object.fromEntries(ORDER.map((s) => [s, tradesFor(chartTrades, selected, s, "spike_counter")]))}
+        entryBilan={entryBilan}
       />
 
       {/* CDC-195 : boutons PAUSE / PLAY du compteur de spikes (bloque seulement les nouveaux trades) */}
