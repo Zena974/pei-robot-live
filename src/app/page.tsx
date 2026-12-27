@@ -1240,7 +1240,7 @@ function AgentPanel({
       <div className="rules">
         {account.meta.id === PI_ACCOUNT ? (
           <>
-            <p><strong>Robot actif.</strong> {PI_NAME} (PEI_BoomCrash_Auto_v102) sur BOOM_100, BOOM_200, CRASH_100 et CRASH_200. Unité de temps M1. Signal MA 8 seule (Boom 80 → 79, Crash 10 → 15) · échelle 0-100 sur 81 bougies M1 sur Boom, 60 sur Crash · Spiderman v1 (validation Dalila pic/creux) avant l'ordre, actuellement en pause manuelle.</p>
+            <p><strong>Robot actif.</strong> {PI_NAME} (PEI_BoomCrash_Auto_v102) sur BOOM_100, BOOM_200, CRASH_100 et CRASH_200. Unité de temps M1. Signal MA 8 seule (Boom 80 → 79, Crash 10 → 15) · échelle 0-100 sur 81 bougies M1 sur Boom, 60 sur Crash · Spiderman v1 (validation Dalila pic/creux) avant l'ordre, trading actif 24h/24 (pause quotidienne 09h00–14h00 retirée).</p>
             <p><strong>Conditions.</strong> Lot 0,02 · TP 62 pts · pas de stop loss · M1 · MA 8 seule (Boom 80 → 79, Crash 10 → 15) · échelle 0-100 sur 81 bougies M1 sur Boom, 60 sur Crash · Spiderman v1 (validation Dalila pic/creux) avant l'ordre.</p>
           </>
         ) : (

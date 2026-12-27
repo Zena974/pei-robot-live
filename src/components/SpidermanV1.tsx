@@ -74,18 +74,6 @@ function verdictLabel(v: string | undefined): string {
   return "aucune validation depuis le redémarrage";
 }
 
-function reunionMinutes(now: Date): number {
-  const parts = new Intl.DateTimeFormat("fr-FR", {
-    timeZone: "Indian/Reunion",
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23",
-  }).formatToParts(now);
-  const h = Number(parts.find((p) => p.type === "hour")?.value ?? "0");
-  const m = Number(parts.find((p) => p.type === "minute")?.value ?? "0");
-  return h * 60 + m;
-}
-
 function latestPiTrades(all: ChartTradesByAccount): LatestTrade[] {
   const out: LatestTrade[] = [];
   if (!all) return out;
@@ -118,23 +106,17 @@ export function SpidermanV1({
   report: SpidermanReport;
   chartTrades: ChartTradesByAccount;
 }) {
-  const [now, setNow] = useState(() => new Date());
   const [musicOn, setMusicOn] = useState(false);
   const [volume, setVolume] = useState(0.9);
   const [musicError, setMusicError] = useState<string | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
-  useEffect(() => {
-    const id = window.setInterval(() => setNow(new Date()), 15000);
-    return () => window.clearInterval(id);
-  }, []);
-
   const a673 = report?.accounts?.["6736239"];
   const a609 = report?.accounts?.["6096827"];
-  const mins = reunionMinutes(now);
-  const dailyPause = mins >= 9 * 60 && mins < 14 * 60;
+  // Pause quotidienne 09h00-14h00 de PI v1.02 retiree (Roland 27/12/2026) : trading 24h/24.
+  // Seule la pause manuelle (bouton PAUSE / PLAY) peut encore mettre Spiderman v1 en pause.
   const manualPause = a673?.manual_pause === "1" || a609?.manual_pause === "1";
-  const paused = dailyPause || manualPause;
+  const paused = manualPause;
 
   const verdict = (a673?.spiderman_verdict || a609?.spiderman_verdict || "aucune").toLowerCase();
   const activeSignal = verdict === "valide" || verdict === "bloque";
@@ -315,7 +297,7 @@ export function SpidermanV1({
       <div className="spiderman-live">
         <p>
           <strong>État :</strong>{" "}
-          {paused ? (manualPause ? "en pause manuelle" : "pause 09h00–14h00") : activeSignal ? "validation récente" : "en surveillance"}
+          {paused ? "en pause manuelle" : activeSignal ? "validation récente" : "en surveillance · trading 24h/24"}
         </p>
         {[a673, a609].map((acc, idx) => {
           const id = idx === 0 ? "6736239" : "6096827";
