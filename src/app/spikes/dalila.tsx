@@ -154,35 +154,44 @@ export function validateMarket(sym: string, m: DalilaMarket | undefined, nowMs: 
         prev.toFixed(1) +
         (boom ? " · phase haute (MA 8 ≥ 90) : " : " · phase basse (MA 8 ≤ 9) : ") +
         (wick.inPhase ? "en cours" : "non") +
-        (wick.inPhase ? (wick.taken ? " · première bougie avec mèche déjà vue" : " · première bougie avec mèche pas encore vue") : ""),
+        (wick.inPhase ? (wick.taken ? " · première bougie avec mèche déjà vue" : " · première bougie avec mèche pas encore vue") : "") +
+        (wick.armed ? (boom ? " · mèche au pic vue : signal armé, attente de la redescente à 89" : " · mèche au creux vue : signal armé, attente de la remontée à 10") : ""),
     });
     if (boom) {
       if (wick.signalOnLastClosed) {
         tone = "ok";
-        title = "Vente : 1 bougie après le pic (mèche haute, phase MA 8 ≥ 90)";
+        title = "Vente à la redescente à 89 après mèche au pic";
       } else if (wick.inPhase && wick.taken) {
         tone = "wait";
-        title = "Phase haute MA 8 ≥ 90 : la première bougie avec mèche haute est déjà passée";
+        title = wick.armed
+          ? "Mèche au pic vue : signal armé, vente à la redescente à 89 après mèche au pic"
+          : "Phase haute MA 8 ≥ 90 : la première bougie avec mèche haute est déjà passée";
       } else if (wick.inPhase) {
         tone = "wait";
-        title = "Attente vente : phase MA 8 ≥ 90, première bougie qui fait le plus haut de la phase avec une mèche haute";
+        title = "Attente vente : phase MA 8 ≥ 90, première bougie qui fait le plus haut de la phase avec une mèche haute (puis redescente à 89)";
       } else {
         tone = "wait";
-        title = "Attente vente : MA 8 hors phase ≥ 90, entrée 1 bougie après le pic (mèche haute)";
+        title = wick.armed
+          ? "Mèche au pic vue : signal armé, vente à la redescente à 89 après mèche au pic"
+          : "Attente vente : MA 8 hors phase ≥ 90, vente à la redescente à 89 après mèche au pic";
       }
     } else {
       if (wick.signalOnLastClosed) {
         tone = "ok";
-        title = "Achat : 1 bougie après le creux (mèche basse, phase MA 8 ≤ 9)";
+        title = "Achat à la remontée à 10 après mèche au creux";
       } else if (wick.inPhase && wick.taken) {
         tone = "wait";
-        title = "Phase basse MA 8 ≤ 9 : la première bougie avec mèche basse est déjà passée";
+        title = wick.armed
+          ? "Mèche au creux vue : signal armé, achat à la remontée à 10 après mèche au creux"
+          : "Phase basse MA 8 ≤ 9 : la première bougie avec mèche basse est déjà passée";
       } else if (wick.inPhase) {
         tone = "wait";
-        title = "Attente achat : phase MA 8 ≤ 9, première bougie qui fait le plus bas de la phase avec une mèche basse";
+        title = "Attente achat : phase MA 8 ≤ 9, première bougie qui fait le plus bas de la phase avec une mèche basse (puis remontée à 10)";
       } else {
         tone = "wait";
-        title = "Attente achat : MA 8 hors phase ≤ 9, entrée 1 bougie après le creux (mèche basse)";
+        title = wick.armed
+          ? "Mèche au creux vue : signal armé, achat à la remontée à 10 après mèche au creux"
+          : "Attente achat : MA 8 hors phase ≤ 9, achat à la remontée à 10 après mèche au creux";
       }
     }
   }
@@ -315,13 +324,17 @@ export function ma8SeqState(sym: string, levels: { t: number; lv: number }[]): {
 //   et laisse une meche haute (high - max(open, close) > 0) donne une vente a l'ouverture de la bougie suivante.
 // Crash : miroir (nouveau plus bas de la phase, meche basse min(open, close) - low > 0) -> achat a l'ouverture suivante.
 // Renvoie les heures des bougies d'ENTREE (bougie qui suit la bougie a meche) et l'etat de la phase en cours.
-export type WickState = { entries: Set<number>; inPhase: boolean; taken: boolean; signalOnLastClosed: boolean };
+// CDC-242 (Roland 28/12 01:27) : la meche ARME seulement le signal ; entree = vente a la redescente a 89 apres meche au pic
+//   (bougie M1 cloturee suivante avec niveau MA 8 <= 89), achat a la remontee a 10 apres meche au creux (niveau MA 8 >= 10),
+//   a l'ouverture de la bougie d'apres. Le signal arme survit a la fin de la phase ; il est abandonne si une nouvelle phase
+//   commence avant la redescente a 89 / remontee a 10.
+export type WickState = { entries: Set<number>; inPhase: boolean; taken: boolean; signalOnLastClosed: boolean; armed: boolean };
 export function wickAnalyze(sym: string, bars: [number, number, number, number, number][]): WickState {
   const boom = sym.toUpperCase().includes("BOOM");
   const W = ma8WindowFor(sym);
   const b = bars.slice(-400); // meme historique que ma8Levels
   const entries = new Set<number>();
-  const res: WickState = { entries, inPhase: false, taken: false, signalOnLastClosed: false };
+  const res: WickState = { entries, inPhase: false, taken: false, signalOnLastClosed: false, armed: false };
   if (b.length < 2 * W + 10) return res;
   const alpha = 2 / 9;
   const ema: number[] = [Number(b[0][4])];
@@ -330,6 +343,7 @@ export function wickAnalyze(sym: string, bars: [number, number, number, number, 
   let hasRun = false;
   let run = 0;
   let taken = false;
+  let armed = false; // CDC-242
   const lastClosed = b.length - 2; // la derniere bougie recue est la bougie en cours
   for (let c = W; c <= lastClosed; c++) {
     let lo = Infinity;
@@ -348,6 +362,7 @@ export function wickAnalyze(sym: string, bars: [number, number, number, number, 
       taken = false;
     } else {
       if (!inPhase) {
+        armed = false; // CDC-242 : nouvelle phase avant 89 / 10 : signal arme precedent abandonne
         inPhase = true;
         hasRun = false;
         taken = false;
@@ -365,11 +380,19 @@ export function wickAnalyze(sym: string, bars: [number, number, number, number, 
         sig = true;
       }
     }
-    if (sig && c + 1 < b.length) entries.add(Number(b[c + 1][0]));
-    if (c === lastClosed) res.signalOnLastClosed = sig;
+    // CDC-242 : retour a 89 / 10 sur une bougie cloturee suivant la meche armee -> entree a l'ouverture de la bougie d'apres
+    let entry = false;
+    if (armed && ok && (boom ? lvl <= 89 : lvl >= 10)) {
+      armed = false;
+      entry = true;
+      if (c + 1 < b.length) entries.add(Number(b[c + 1][0]));
+    }
+    if (sig) armed = true;
+    if (c === lastClosed) res.signalOnLastClosed = entry;
   }
   res.inPhase = inPhase;
   res.taken = taken;
+  res.armed = armed;
   return res;
 }
 
@@ -424,7 +447,7 @@ export function Ma8Panel({ sym, bars }: { sym: string; bars: [number, number, nu
         )}
       </svg>
       <div className="dalila-chart-legend small muted">
-        <span className="dalila-signal-key">○ entrée SpikeCounter (Boom : 1 bougie après le pic, mèche haute, phase MA 8 ≥ 90 · Crash : 1 bougie après le creux, mèche basse, phase ≤ 9)</span> · MA 8 jaune (EMA 8, clôture, M1, décalage 1) · échelle 0-100 sur {ma8Win} bougies M1 fermées + bougie en cours · niveau actuel {lastLv.toFixed(1)}
+        <span className="dalila-signal-key">○ entrée SpikeCounter (Boom : vente à la redescente à 89 après mèche au pic, phase MA 8 ≥ 90 · Crash : achat à la remontée à 10 après mèche au creux, phase ≤ 9)</span> · MA 8 jaune (EMA 8, clôture, M1, décalage 1) · échelle 0-100 sur {ma8Win} bougies M1 fermées + bougie en cours · niveau actuel {lastLv.toFixed(1)}
       </div>
     </div>
   );
@@ -587,7 +610,7 @@ export function MiniCandles({
         />
       </svg>
       <div className="dalila-chart-legend small muted">
-        <span className="dalila-signal-key">○ entrée SpikeCounter (Boom : 1 bougie après le pic, mèche haute · Crash : 1 bougie après le creux, mèche basse)</span> · Bougies M5 · <span className="dalila-ma8-key">— MA 8</span> (EMA 8, clôture M5) · {hm(first)} → {hm(last)} · ▲ spike ≥ {RULE_MIN_PTS} pts vu sur le graphique · ┊ dernier spike du robot
+        <span className="dalila-signal-key">○ entrée SpikeCounter (Boom : vente à la redescente à 89 après mèche au pic · Crash : achat à la remontée à 10 après mèche au creux)</span> · Bougies M5 · <span className="dalila-ma8-key">— MA 8</span> (EMA 8, clôture M5) · {hm(first)} → {hm(last)} · ▲ spike ≥ {RULE_MIN_PTS} pts vu sur le graphique · ┊ dernier spike du robot
         <TradeDotsLegend />
         {stale ? " · prix non à jour" : ""}
       </div>
@@ -795,7 +818,7 @@ export default function DalilaPanel({
         })}
       </div>
       <p className="muted small">
-        Cette page affiche seulement : elle ne passe aucun ordre et ne change aucun réglage. Depuis le 21/12 07:19, l'entrée suit la MA 8. La MA 8 est l'exponentielle période 8 sur la clôture M1, décalage 1, mise à l'échelle de 0 à 100 sur les 70 dernières bougies M1 fermées sur Boom, 60 sur Crash, plus la bougie en cours. SpikeCounter : sur Boom, dans la phase MA 8 ≥ 90, la première bougie qui fait le plus haut de la phase et clôture avec une mèche haute donne une vente à l'ouverture de la bougie suivante, soit 1 bougie après le pic. Sur Crash, dans la phase MA 8 ≤ 9, la première bougie qui fait le plus bas de la phase et clôture avec une mèche basse donne un achat à l'ouverture de la bougie suivante, soit 1 bougie après le creux. Le spike ne décide plus l'entrée. Graphiques : bougies M5 de PEI_Observer (60 dernières bougies M5), avec la MA 8 (EMA 8 sur la clôture M5) tracée sur les bougies ; un spike très bref peut y être plus petit qu'en réel.
+        Cette page affiche seulement : elle ne passe aucun ordre et ne change aucun réglage. Depuis le 21/12 07:19, l'entrée suit la MA 8. La MA 8 est l'exponentielle période 8 sur la clôture M1, décalage 1, mise à l'échelle de 0 à 100 sur les 70 dernières bougies M1 fermées sur Boom, 60 sur Crash, plus la bougie en cours. SpikeCounter : sur Boom, dans la phase MA 8 ≥ 90, la première bougie qui fait le plus haut de la phase et clôture avec une mèche haute arme seulement le signal ; la vente se fait à la redescente à 89 après mèche au pic, quand une bougie M1 fermée suivante a la MA 8 à 89 ou moins, à l'ouverture de la bougie d'après. Sur Crash, dans la phase MA 8 ≤ 9, la première bougie qui fait le plus bas de la phase et clôture avec une mèche basse arme seulement le signal ; l'achat se fait à la remontée à 10 après mèche au creux, quand une bougie M1 fermée suivante a la MA 8 à 10 ou plus, à l'ouverture de la bougie d'après. Le spike ne décide plus l'entrée. Graphiques : bougies M5 de PEI_Observer (60 dernières bougies M5), avec la MA 8 (EMA 8 sur la clôture M5) tracée sur les bougies ; un spike très bref peut y être plus petit qu'en réel.
       </p>
     </section>
   );
