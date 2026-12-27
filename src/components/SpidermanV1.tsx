@@ -126,6 +126,83 @@ function tentacleSuckers(center: string): Pt[] {
   return [0.22, 0.38, 0.54, 0.68].map((t) => quadPoint(p0, p1, p2, t));
 }
 
+// Visage de Spiderman v1 (Roland 27/12/2026) : souriant quand PI v1.02 passe un trade, serieux sinon.
+// Affichage seulement : aucune regle, aucun reglage du robot n'est touche.
+const SMILE_AFTER_ENTRY_MS = 5 * 60 * 1000;
+
+function piTradeJustPassed(all: ChartTradesByAccount, now: number): boolean {
+  if (!all) return false;
+  for (const bySym of Object.values(all)) {
+    if (!bySym) continue;
+    for (const list of Object.values(bySym)) {
+      if (!Array.isArray(list)) continue;
+      for (const t of list) {
+        if (!t || t.robot !== "pi_v102") continue;
+        if (!t.closed) return true;
+        const entry = Number(t.entry_time);
+        if (Number.isFinite(entry) && entry > 0 && now - entry >= -60_000 && now - entry <= SMILE_AFTER_ENTRY_MS) return true;
+      }
+    }
+  }
+  return false;
+}
+
+function SpidermanFace({ smile }: { smile: boolean }) {
+  return (
+    <svg
+      className={"spiderman-body spiderman-face " + (smile ? "face-smile" : "face-serious")}
+      data-face={smile ? "smile" : "serious"}
+      viewBox="0 0 160 140"
+      role="img"
+      aria-label={smile ? "Spiderman v1 souriant : un trade PI v1.02 vient de passer" : "Spiderman v1 sérieux : aucun trade en cours"}
+    >
+      <defs>
+        <radialGradient id="spBody" cx="34%" cy="28%" r="72%">
+          <stop offset="0%" stopColor="#64748b" />
+          <stop offset="28%" stopColor="#1f2937" />
+          <stop offset="68%" stopColor="#0b1220" />
+          <stop offset="100%" stopColor="#020617" />
+        </radialGradient>
+      </defs>
+      <ellipse cx="80" cy="74" rx="60" ry="52" fill="#020617" opacity="0.55" />
+      <ellipse cx="80" cy="72" rx="58" ry="50" fill="url(#spBody)" stroke="#1e293b" strokeWidth="1.6" />
+      <ellipse cx="58" cy="48" rx="22" ry="12" fill="#ffffff" opacity="0.16" />
+      <ellipse cx="50" cy="42" rx="8" ry="4" fill="#ffffff" opacity="0.28" />
+      <path d="M 34 78 Q 80 112 126 78" fill="none" stroke="#67e8f9" strokeWidth="1.2" opacity="0.25" />
+
+      {/* Yeux serieux : petits, ronds, regard calme, clignement doux */}
+      <g className="sp-eyes-serious">
+        <g className="sp-blink">
+          <circle cx="64" cy="68" r="8.4" fill="#f1f5f9" />
+          <circle cx="96" cy="68" r="8.4" fill="#f1f5f9" />
+          <circle cx="64.5" cy="69.4" r="4.3" fill="#1e3a8a" />
+          <circle cx="96.5" cy="69.4" r="4.3" fill="#1e3a8a" />
+          <circle cx="64.5" cy="69.6" r="2.1" fill="#0b1220" />
+          <circle cx="96.5" cy="69.6" r="2.1" fill="#0b1220" />
+          <circle cx="66.3" cy="67" r="1.7" fill="#ffffff" />
+          <circle cx="98.3" cy="67" r="1.7" fill="#ffffff" />
+        </g>
+      </g>
+
+      {/* Yeux souriants : petits arcs joyeux */}
+      <g className="sp-eyes-smile">
+        <path d="M 55.5 70.5 Q 64 60.5 72.5 70.5" fill="none" stroke="#f1f5f9" strokeWidth="3.4" strokeLinecap="round" />
+        <path d="M 87.5 70.5 Q 96 60.5 104.5 70.5" fill="none" stroke="#f1f5f9" strokeWidth="3.4" strokeLinecap="round" />
+      </g>
+
+      {/* Joues roses quand il sourit */}
+      <g className="sp-cheeks">
+        <ellipse cx="52" cy="81" rx="5.2" ry="2.8" fill="#fb7185" opacity="0.5" />
+        <ellipse cx="108" cy="81" rx="5.2" ry="2.8" fill="#fb7185" opacity="0.5" />
+      </g>
+
+      {/* Bouche : trait calme (serieux) ou sourire */}
+      <path className="sp-mouth-serious" d="M 72 90.5 Q 80 91.6 88 90.5" fill="none" stroke="#e2e8f0" strokeWidth="2.2" strokeLinecap="round" />
+      <path className="sp-mouth-smile" d="M 66 86.5 Q 80 99.5 94 86.5" fill="none" stroke="#fde68a" strokeWidth="2.8" strokeLinecap="round" />
+    </svg>
+  );
+}
+
 function verdictLabel(v: string | undefined): string {
   const s = (v || "").toLowerCase();
   if (s === "valide") return "validé";
@@ -182,6 +259,19 @@ export function SpidermanV1({
   const mode = paused ? "paused" : activeSignal ? (verdict === "bloque" ? "block" : "reach") : "idle";
 
   const trades = useMemo(() => latestPiTrades(chartTrades), [chartTrades]);
+
+  // Sourire quand un trade PI v1.02 est ouvert, ou ouvert il y a moins de 5 minutes ; serieux sinon.
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  const [faceOverride, setFaceOverride] = useState<"smile" | "serious" | null>(null);
+  useEffect(() => {
+    const id = window.setInterval(() => setNowMs(Date.now()), 5000);
+    // ?spiderman_face=smile ou serious : apercu de test seulement
+    const forced = new URLSearchParams(window.location.search).get("spiderman_face");
+    if (forced === "smile" || forced === "serious") setFaceOverride(forced);
+    return () => window.clearInterval(id);
+  }, []);
+  const tradeJustPassed = useMemo(() => piTradeJustPassed(chartTrades, nowMs), [chartTrades, nowMs]);
+  const smile = faceOverride ? faceOverride === "smile" : tradeJustPassed;
 
   useEffect(() => {
     if (audioRef.current) audioRef.current.volume = volume;
@@ -353,25 +443,7 @@ export function SpidermanV1({
             );
           })}
           <div className="spiderman-center">
-            <svg className="spiderman-body" viewBox="0 0 160 140" role="img" aria-label="Spiderman v1 au centre des 4 marchés">
-              <defs>
-                <radialGradient id="spBody" cx="34%" cy="28%" r="72%">
-                  <stop offset="0%" stopColor="#64748b" />
-                  <stop offset="28%" stopColor="#1f2937" />
-                  <stop offset="68%" stopColor="#0b1220" />
-                  <stop offset="100%" stopColor="#020617" />
-                </radialGradient>
-              </defs>
-              <ellipse cx="80" cy="74" rx="60" ry="52" fill="#020617" opacity="0.55" />
-              <ellipse cx="80" cy="72" rx="58" ry="50" fill="url(#spBody)" stroke="#1e293b" strokeWidth="1.6" />
-              <ellipse cx="58" cy="48" rx="22" ry="12" fill="#ffffff" opacity="0.16" />
-              <ellipse cx="50" cy="42" rx="8" ry="4" fill="#ffffff" opacity="0.28" />
-              <path d="M 34 78 Q 80 112 126 78" fill="none" stroke="#67e8f9" strokeWidth="1.2" opacity="0.25" />
-              <ellipse cx="62" cy="72" rx="13" ry="18" fill="#f8fafc" />
-              <ellipse cx="98" cy="72" rx="13" ry="18" fill="#f8fafc" />
-              <ellipse className="spiderman-pupil" cx="64" cy="76" rx="5" ry="8" fill="#67e8f9" />
-              <ellipse className="spiderman-pupil" cx="100" cy="76" rx="5" ry="8" fill="#67e8f9" />
-            </svg>
+            <SpidermanFace smile={smile} />
           </div>
           {MARKETS_HUB.slice(2).map((m) => {
             const state = marketState(m.symbol);

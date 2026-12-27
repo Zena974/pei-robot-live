@@ -887,3 +887,30 @@ a.chip { text-decoration: none; display: inline-flex; align-items: center; }
   .spiderman-market strong { font-size: 0.95rem; }
   .spiderman-center { min-height: 104px; }
 }
+
+
+/* Visage de Spiderman v1 (Roland 27/12/2026) : yeux doux, sourire quand un trade PI v1.02 passe, serieux sinon. */
+.spiderman-face .sp-eyes-serious,
+.spiderman-face .sp-eyes-smile,
+.spiderman-face .sp-cheeks,
+.spiderman-face .sp-mouth-serious,
+.spiderman-face .sp-mouth-smile {
+  transition: opacity 0.6s ease;
+}
+.spiderman-face.face-serious .sp-eyes-smile,
+.spiderman-face.face-serious .sp-cheeks,
+.spiderman-face.face-serious .sp-mouth-smile { opacity: 0; }
+.spiderman-face.face-smile .sp-eyes-serious,
+.spiderman-face.face-smile .sp-mouth-serious { opacity: 0; }
+.spiderman-face .sp-blink {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: sp-blink 5.2s ease-in-out infinite;
+}
+@keyframes sp-blink {
+  0%, 93%, 100% { transform: scaleY(1); }
+  96% { transform: scaleY(0.1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .spiderman-face .sp-blink { animation: none; }
+}
