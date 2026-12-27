@@ -237,17 +237,30 @@ export function SpidermanV1({
               </feMerge>
             </filter>
           </defs>
-          {LEGS.map((leg, i) => (
-            <path
-              key={i}
-              className={`spiderman-leg leg-${i}`}
-              d={`M ${leg.x} ${leg.y} Q ${leg.cx} ${leg.cy} ${leg.ex} ${leg.ey}`}
-              fill="none"
-              stroke="#111827"
-              strokeWidth="7"
-              strokeLinecap="round"
-            />
-          ))}
+          {LEGS.map((leg, i) => {
+            const side = leg.ex < 140 ? -1 : 1;
+            const bend = 26 + (i % 3) * 6;
+            const reach = 16 + (i % 2) * 6;
+            const d0 = "M " + leg.x + " " + leg.y + " Q " + leg.cx + " " + leg.cy + " " + leg.ex + " " + leg.ey;
+            const d1 = "M " + leg.x + " " + leg.y + " Q " + (leg.cx + side * bend) + " " + (leg.cy - bend * 0.55) + " " + (leg.ex + side * reach) + " " + (leg.ey - reach * 0.7);
+            const d2 = "M " + leg.x + " " + leg.y + " Q " + (leg.cx - side * bend * 0.7) + " " + (leg.cy + bend * 0.45) + " " + (leg.ex - side * reach * 0.55) + " " + (leg.ey + reach * 0.65);
+            const dur = (0.72 + (i % 4) * 0.14).toFixed(2) + "s";
+            const begin = (-i * 0.11).toFixed(2) + "s";
+            const motion = d0 + ";" + d1 + ";" + d2 + ";" + d0;
+            return (
+              <g key={i} className={"spiderman-leg leg-" + i}>
+                <path d={d0} fill="none" stroke="#0f172a" strokeWidth="9" strokeLinecap="round">
+                  <animate attributeName="d" values={motion} dur={dur} begin={begin} repeatCount="indefinite" calcMode="spline" keySplines="0.4 0 0.2 1; 0.4 0 0.2 1; 0.4 0 0.2 1" />
+                </path>
+                <path d={d0} fill="none" stroke="#67e8f9" strokeWidth="3.2" strokeLinecap="round" opacity="0.95">
+                  <animate attributeName="d" values={motion} dur={dur} begin={begin} repeatCount="indefinite" calcMode="spline" keySplines="0.4 0 0.2 1; 0.4 0 0.2 1; 0.4 0 0.2 1" />
+                </path>
+                <circle r="3.4" fill="#a5f3fc" className="spiderman-spark">
+                  <animateMotion dur={dur} begin={begin} repeatCount="indefinite" path={d0} />
+                </circle>
+              </g>
+            );
+          })}
           <ellipse cx="140" cy="128" rx="58" ry="50" fill="url(#spBody)" stroke="#0b1220" strokeWidth="2" />
           <ellipse cx="122" cy="108" rx="16" ry="10" fill="#ffffff" opacity="0.08" />
           <g filter="url(#spGlow)" className="spiderman-eyes">
