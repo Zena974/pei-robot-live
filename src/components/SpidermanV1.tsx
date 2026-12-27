@@ -337,7 +337,7 @@ export function SpidermanV1({
           <div className="kicker">PI v1.02</div>
           <h2>Spiderman v1</h2>
           <p className="small muted">
-            Validation comme Dalila, juste avant l&apos;ordre : pic des 81 bougies M1 sur Boom, creux des 60 bougies M1 sur Crash.
+            Validation comme Dalila, juste avant l&apos;ordre : pic des 70 bougies M1 sur Boom, creux des 60 bougies M1 sur Crash.
           </p>
         </div>
         <div className="spiderman-music">

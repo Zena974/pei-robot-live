@@ -217,9 +217,9 @@ export function toCandles(samples: PriceSample[] | undefined): Candle[] {
 export type M5Bars = Record<string, [number, number, number, number, number][]>;
 
 const MA8_WINDOW = 15; // ancien defaut M5, plus utilise pour la courbe SpikeCounter
-// CDC-220 : fenetre MA 8 du robot SpikeCounter, 81 bougies M1 sur Boom, 60 sur Crash.
+// CDC-220 : fenetre MA 8 du robot SpikeCounter, 70 bougies M1 sur Boom, 60 sur Crash.
 export function ma8WindowFor(sym: string): number {
-  return sym.toUpperCase().includes("BOOM") ? 81 : 60;
+  return sym.toUpperCase().includes("BOOM") ? 70 : 60;
 }
 
 // CDC-210 : parametre window optionnel (defaut 15 = /spikes SpikeCounter M5, inchange). La page principale (PI v1.02 M1) passe 90.
@@ -727,7 +727,7 @@ export default function DalilaPanel({
         })}
       </div>
       <p className="muted small">
-        Cette page affiche seulement : elle ne passe aucun ordre et ne change aucun réglage. Depuis le 21/12 07:19, l'entrée suit la MA 8. La MA 8 est l'exponentielle période 8 sur la clôture M1, décalage 1, mise à l'échelle de 0 à 100 sur les 81 dernières bougies M1 fermées sur Boom, 60 sur Crash, plus la bougie en cours. Sur Boom, vente quand la MA 8 était sous 80, est montée à 80 ou au-dessus, puis redescend à 79 ou en dessous. Sur Crash, achat quand la MA 8 était au-dessus de 10, est descendue toucher 10 ou en dessous, puis remonte à 15 ou au-dessus. Le spike ne décide plus l'entrée. Graphiques : bougies M5 de PEI_Observer (60 dernières bougies M5), avec la MA 8 (EMA 8 sur la clôture M5) tracée sur les bougies ; un spike très bref peut y être plus petit qu'en réel.
+        Cette page affiche seulement : elle ne passe aucun ordre et ne change aucun réglage. Depuis le 21/12 07:19, l'entrée suit la MA 8. La MA 8 est l'exponentielle période 8 sur la clôture M1, décalage 1, mise à l'échelle de 0 à 100 sur les 70 dernières bougies M1 fermées sur Boom, 60 sur Crash, plus la bougie en cours. Sur Boom, vente quand la MA 8 était sous 80, est montée à 80 ou au-dessus, puis redescend à 79 ou en dessous. Sur Crash, achat quand la MA 8 était au-dessus de 10, est descendue toucher 10 ou en dessous, puis remonte à 15 ou au-dessus. Le spike ne décide plus l'entrée. Graphiques : bougies M5 de PEI_Observer (60 dernières bougies M5), avec la MA 8 (EMA 8 sur la clôture M5) tracée sur les bougies ; un spike très bref peut y être plus petit qu'en réel.
       </p>
     </section>
   );

@@ -53,7 +53,7 @@ export function MacdAdxChart({ market, ma8Bars }: { market: MarketState; ma8Bars
   const macdNow = market.macd ?? last[1];
   const sigNow = market.macdSignal ?? last[2];
 
-  const ma8Win = market.symbol.toUpperCase().includes("BOOM") ? 81 : 60; // CDC-220 : 81 bougies M1 Boom, 60 Crash
+  const ma8Win = market.symbol.toUpperCase().includes("BOOM") ? 70 : 60; // CDC-220 : 70 bougies M1 Boom, 60 Crash
   const ma8All = ma8Bars && ma8Bars.length > 0 ? ma8Levels(ma8Bars, ma8Win) : [];
   const ma8Signals = ma8All.length > 0 ? ma8SignalTimes(market.symbol, ma8All) : new Set<number>();
   const endMs = market.indicatorTime ? Date.parse(market.indicatorTime) : NaN;
