@@ -11,6 +11,7 @@ const ACCOUNTS: { id: string; label: string }[] = [
   { id: "6695631", label: "EUR" },
   { id: "6002856", label: "USD" },
   { id: "6039575", label: "Cent" },
+  { id: "6778180", label: "EUR" },
 ];
 
 type ChartInfo = { symbol: string; lot: number | null; lot_chart: number | null; override: boolean; reader: boolean; fresh: boolean };
@@ -213,7 +214,7 @@ export function SpikeLotControl() {
         </p>
       )}
       {sync && <p className="muted small">{sync}</p>}
-      <p className="muted small">Change seulement le lot des nouveaux trades du compteur de spikes du compte choisi. Les règles, le TP 63, le SL et les positions ouvertes ne changent pas.</p>
+      <p className="muted small">Change seulement le lot des nouveaux trades du compteur de spikes du compte choisi. Les règles, le TP {account === "6778180" ? 62 : 63}, le SL et les positions ouvertes ne changent pas.</p>
       {err && <p className="erreur">Réglage du lot indisponible : {err}</p>}
     </section>
   );

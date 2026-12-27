@@ -4,7 +4,7 @@ import type { AccountBundle } from "@/lib/types";
 const ACCOUNT = "6736239";
 const ACCOUNT_USD = "6002856";
 // CDC-171 : comptes Cent 6039575 et EUR 6695631
-const EXTRA_ACCOUNTS = ["6039575", "6695631"] as const;
+const EXTRA_ACCOUNTS = ["6039575", "6695631", "6778180"] as const; // CDC-224 : 6778180 demo EUR, SpikeCounter seul
 
 type Snap = {
   balance?: unknown;

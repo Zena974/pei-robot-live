@@ -6,7 +6,7 @@ import { Pool } from "pg";
 // Le pont MT5 lit ces demandes et ecrit MQL5/Files/PEI_SpikeCounter_lot_override.txt dans le terminal du compte.
 // Le robot lit ce fichier chaque seconde : seul le lot des NOUVEAUX trades change, aucune regle de trading.
 
-export const LOT_ACCOUNTS = ["6736239", "6096827", "6695631", "6002856", "6039575"] as const;
+export const LOT_ACCOUNTS = ["6736239", "6096827", "6695631", "6002856", "6039575", "6778180"] as const;
 export type LotAccount = (typeof LOT_ACCOUNTS)[number];
 
 export type LotEntry = { lot: number; updatedAt: string | null };

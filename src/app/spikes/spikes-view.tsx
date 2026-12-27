@@ -46,9 +46,9 @@ type AccountEntry = {
   spike_counters?: SpikeBlock;
 };
 
-const ACCOUNTS = ["6736239", "6002856", "6039575", "6695631"] as const;
+const ACCOUNTS = ["6736239", "6002856", "6039575", "6695631", "6778180"] as const; // CDC-224
 type AccountId = (typeof ACCOUNTS)[number];
-const FALLBACK_LOT: Record<AccountId, number> = { "6736239": 0.03, "6002856": 5, "6039575": 75, "6695631": 0.03 };
+const FALLBACK_LOT: Record<AccountId, number> = { "6736239": 0.03, "6002856": 5, "6039575": 75, "6695631": 0.03, "6778180": 0.01 };
 // CDC-171 : comptes marques "En pause" sur la page seulement (aucun effet sur MT5)
 // CDC-194 : 6736239 n'est plus marque en pause ; la page affiche "Actif" (affichage seulement, Roland 21/12)
 const PAUSED_ACCOUNTS: readonly string[] = [];
@@ -303,7 +303,7 @@ export default function SpikesPage({ initial = null, renderedAt }: { initial?: S
           })}
         </div>
         <div className="badges">
-          <span className="badge">lot {fmtLot(headLot, FALLBACK_LOT[selected])} · TP {headTp ?? (isOther ? 63 : 200)} · SL {headSl ?? 0}</span>
+          <span className="badge">lot {fmtLot(headLot, FALLBACK_LOT[selected])} · TP {headTp ?? (selected === "6778180" ? 62 : isOther ? 63 : 200)} · SL {headSl ?? 0}</span>
           {PAUSED_ACCOUNTS.includes(selected) && (
             <span className="badge warn" title="Compte mis en pause sur cette page seulement ; le robot dans MT5 n'est pas modifié">⏸ En pause</span>
           )}
