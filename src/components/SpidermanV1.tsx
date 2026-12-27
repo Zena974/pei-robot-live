@@ -101,12 +101,9 @@ export function SpidermanV1({
 }) {
   const [now, setNow] = useState(() => new Date());
   const [musicOn, setMusicOn] = useState(false);
-  const [volume, setVolume] = useState(0.28);
-  const ctxRef = useRef<AudioContext | null>(null);
-  const masterRef = useRef<GainNode | null>(null);
-  const timerRef = useRef<number | null>(null);
-  const stepRef = useRef(0);
-  const lastVerdictRef = useRef<string>("");
+  const [volume, setVolume] = useState(0.9);
+  const [musicError, setMusicError] = useState<string | null>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
 
   useEffect(() => {
     const id = window.setInterval(() => setNow(new Date()), 15000);
@@ -126,149 +123,38 @@ export function SpidermanV1({
 
   const trades = useMemo(() => latestPiTrades(chartTrades), [chartTrades]);
 
-  const filterRef = useRef<BiquadFilterNode | null>(null);
+  useEffect(() => {
+    if (audioRef.current) audioRef.current.volume = volume;
+  }, [volume]);
 
-  function ensureAudio(): AudioContext | null {
-    const AC = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    if (!AC) return null;
-    if (!ctxRef.current) {
-      const ctx = new AC();
-      const filter = ctx.createBiquadFilter();
-      filter.type = "lowpass";
-      filter.frequency.value = 2400;
-      filter.Q.value = 0.7;
-      const master = ctx.createGain();
-      master.gain.value = volume;
-      filter.connect(master);
-      master.connect(ctx.destination);
-      ctxRef.current = ctx;
-      filterRef.current = filter;
-      masterRef.current = master;
-    }
-    return ctxRef.current;
-  }
-
-  function dest(): AudioNode | null {
-    return filterRef.current;
-  }
-
-  function playNote(freq: number, when: number, dur: number, type: OscillatorType, gainValue: number, attack = 0.04) {
-    const ctx = ctxRef.current;
-    const out = dest();
-    if (!ctx || !out) return;
-    const osc = ctx.createOscillator();
-    const g = ctx.createGain();
-    osc.type = type;
-    osc.frequency.setValueAtTime(freq, when);
-    g.gain.setValueAtTime(0.0001, when);
-    g.gain.exponentialRampToValueAtTime(Math.max(0.0002, gainValue), when + attack);
-    g.gain.exponentialRampToValueAtTime(0.0001, when + dur);
-    osc.connect(g);
-    g.connect(out);
-    osc.start(when);
-    osc.stop(when + dur + 0.05);
-  }
-
-  function playHat(when: number, gainValue: number) {
-    const ctx = ctxRef.current;
-    const out = dest();
-    if (!ctx || !out) return;
-    const len = Math.floor(ctx.sampleRate * 0.06);
-    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
-    const data = buf.getChannelData(0);
-    for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / len);
-    const src = ctx.createBufferSource();
-    src.buffer = buf;
-    const hp = ctx.createBiquadFilter();
-    hp.type = "highpass";
-    hp.frequency.value = 4500;
-    const g = ctx.createGain();
-    g.gain.setValueAtTime(gainValue, when);
-    g.gain.exponentialRampToValueAtTime(0.0001, when + 0.05);
-    src.connect(hp);
-    hp.connect(g);
-    const master = masterRef.current;
-    if (!master) return;
-    g.connect(master);
-    src.start(when);
-    src.stop(when + 0.07);
-  }
-
-  function scheduleLoop() {
-    const ctx = ctxRef.current;
-    if (!ctx) return;
-    // Synthwave / deep chill : pads mineur 7/9, sub pulse, arpege, hats doux. Une mesure ~ 2,6 s.
-    const chords = [
-      [220.0, 261.63, 329.63, 392.0, 493.88], // Am9
-      [174.61, 220.0, 261.63, 329.63, 392.0], // Fmaj9
-      [146.83, 174.61, 220.0, 261.63, 329.63], // Dm9
-      [164.81, 196.0, 246.94, 293.66, 369.99], // Em9
-    ];
-    const roots = [55.0, 43.65, 36.71, 41.2];
-    const idx = stepRef.current % chords.length;
-    const chord = chords[idx];
-    const beat = 0.652; // ~92 BPM
-    const t = ctx.currentTime + 0.04;
-    chord.forEach((f, i) => {
-      playNote(f, t + i * 0.015, beat * 3.7, "sine", 0.028, 0.35);
-      playNote(f * 1.003, t + i * 0.015, beat * 3.7, "triangle", 0.012, 0.4);
-    });
-    for (let b = 0; b < 4; b++) {
-      const tb = t + b * beat;
-      playNote(roots[idx], tb, beat * 0.72, "sine", 0.09, 0.03);
-      playNote(roots[idx] * 2, tb + beat * 0.5, beat * 0.28, "sine", 0.025, 0.02);
-    }
-    const arp = [chord[1], chord[2], chord[3], chord[4], chord[3], chord[2], chord[4], chord[2]];
-    for (let k = 0; k < 8; k++) {
-      playNote(arp[k] * 2, t + k * (beat / 2), beat * 0.42, "triangle", 0.018, 0.015);
-    }
-    for (let k = 0; k < 8; k++) {
-      playHat(t + k * (beat / 2) + beat / 4, k % 2 === 0 ? 0.012 : 0.02);
-    }
-    stepRef.current += 1;
-  }
-
-  function cue() {
-    const ctx = ctxRef.current;
-    if (!ctx || !musicOn) return;
-    const t = ctx.currentTime + 0.02;
-    playNote(659.25, t, 0.16, "sine", 0.035, 0.01);
-    playNote(783.99, t + 0.1, 0.2, "sine", 0.028, 0.01);
-  }
-
-  async function toggleMusic() {
-    const ctx = ensureAudio();
-    if (!ctx) return;
-    if (ctx.state === "suspended") await ctx.resume();
-    if (musicOn) {
-      if (timerRef.current) window.clearInterval(timerRef.current);
-      timerRef.current = null;
-      if (masterRef.current) masterRef.current.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.08);
-      setMusicOn(false);
+  function toggleMusic() {
+    const audio = audioRef.current;
+    if (!audio) {
+      setMusicError("Le lecteur audio n'est pas prêt. Rechargez la page puis touchez Musique ON.");
       return;
     }
-    if (masterRef.current) masterRef.current.gain.setTargetAtTime(volume, ctx.currentTime, 0.05);
-    scheduleLoop();
-    timerRef.current = window.setInterval(scheduleLoop, 2500);
-    setMusicOn(true);
-  }
-
-  useEffect(() => {
-    if (masterRef.current && ctxRef.current && musicOn) {
-      masterRef.current.gain.setTargetAtTime(Math.max(0.0001, volume), ctxRef.current.currentTime, 0.05);
+    if (musicOn) {
+      audio.pause();
+      setMusicOn(false);
+      setMusicError(null);
+      return;
     }
-  }, [volume, musicOn]);
-
-  useEffect(() => {
-    const key = `${a673?.spiderman_time || ""}|${a673?.spiderman_verdict || ""}|${a609?.spiderman_time || ""}|${a609?.spiderman_verdict || ""}`;
-    if (lastVerdictRef.current && key !== lastVerdictRef.current && musicOn && activeSignal) cue();
-    lastVerdictRef.current = key;
-  }, [a673?.spiderman_time, a673?.spiderman_verdict, a609?.spiderman_time, a609?.spiderman_verdict, musicOn, activeSignal]);
+    audio.volume = volume;
+    audio.muted = false;
+    const started = audio.play();
+    setMusicOn(true);
+    setMusicError(null);
+    if (started && typeof started.then === "function") {
+      started.catch(() => {
+        setMusicOn(false);
+        setMusicError("Le téléphone a bloqué la lecture. Touchez encore Musique ON, et vérifiez que le son du téléphone n'est pas coupé.");
+      });
+    }
+  }
 
   useEffect(() => {
     return () => {
-      if (timerRef.current) window.clearInterval(timerRef.current);
-      void ctxRef.current?.close();
+      audioRef.current?.pause();
     };
   }, []);
 
@@ -310,8 +196,14 @@ export function SpidermanV1({
           </p>
         </div>
         <div className="spiderman-music">
-          <button className={musicOn ? "btn danger" : "btn primary"} onClick={() => void toggleMusic()} type="button">
+          <audio ref={audioRef} src="/audio/spiderman-trader.mp3" loop playsInline preload="auto" />
+          <button className={musicOn ? "btn danger spiderman-music-btn is-playing" : "btn primary spiderman-music-btn"} onClick={toggleMusic} type="button">
             {musicOn ? "Musique OFF" : "Musique ON"}
+            {musicOn && (
+              <span className="spiderman-eq" aria-hidden="true">
+                <i /><i /><i /><i />
+              </span>
+            )}
           </button>
           <label className="spiderman-vol">
             Volume
@@ -325,6 +217,7 @@ export function SpidermanV1({
               aria-label="Volume de la musique Spiderman v1"
             />
           </label>
+          {musicError && <p className="spiderman-music-error" role="alert">{musicError}</p>}
         </div>
       </div>
 
