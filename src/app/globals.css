@@ -695,3 +695,86 @@ a.chip { text-decoration: none; display: inline-flex; align-items: center; }
 .dalila-chart .dalila-signal-dot { fill: #00ff88; stroke: none; }
 .dalila-chart .dalila-signal-guide { stroke: #00ff88; stroke-width: 0.8; stroke-dasharray: 2 2; opacity: 0.55; }
 .dalila-signal-key { color: #00ff88; font-weight: 600; }
+
+/* Spiderman v1 — page PI v1.02 */
+.spiderman-hub {
+  margin: 16px 0 20px;
+  padding: 16px;
+  border-radius: 22px;
+  background: radial-gradient(circle at 50% 20%, #1e293b 0%, #0b1220 55%, #070b14 100%);
+  color: #e5eefc;
+  border: 1px solid #243044;
+  overflow: hidden;
+}
+.spiderman-hub h2 { margin: 0; letter-spacing: 0.02em; }
+.spiderman-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  align-items: flex-start;
+}
+.spiderman-music {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.spiderman-vol {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-size: 0.9rem;
+}
+.spiderman-stage {
+  display: grid;
+  grid-template-columns: minmax(220px, 320px) 1fr;
+  gap: 12px;
+  align-items: center;
+  margin-top: 8px;
+}
+.spiderman-svg { width: 100%; height: auto; display: block; }
+.spiderman-leg {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: sp-wave 4.6s ease-in-out infinite;
+}
+.leg-1, .leg-6 { animation-delay: -0.6s; }
+.leg-2, .leg-5 { animation-delay: -1.2s; }
+.leg-3, .leg-4 { animation-delay: -1.8s; }
+.spiderman-svg { animation: sp-breathe 3.8s ease-in-out infinite; }
+.mode-reach .spiderman-leg, .mode-block .spiderman-leg { animation-duration: 1.6s; }
+.mode-reach .spiderman-svg { filter: drop-shadow(0 0 10px rgba(103, 232, 249, 0.45)); }
+.mode-block .spiderman-pupil { fill: #fb7185; }
+.mode-paused .spiderman-leg { animation-duration: 8s; opacity: 0.7; }
+.mode-paused .spiderman-svg { animation-duration: 7s; }
+.spiderman-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 10px;
+}
+.spiderman-card {
+  background: rgba(255,255,255,0.06);
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  border-radius: 14px;
+  padding: 10px 12px;
+}
+.spiderman-card p, .spiderman-live p { margin: 4px 0; }
+.spiderman-live { margin-top: 12px; }
+.spiderman-account { margin: 8px 0; }
+.spiderman-syms { margin: 4px 0 0 18px; padding: 0; }
+@keyframes sp-wave {
+  0%, 100% { transform: rotate(0deg) translateY(0); }
+  50% { transform: rotate(4deg) translateY(-3px); }
+}
+@keyframes sp-breathe {
+  0%, 100% { transform: translateY(0) scale(1); }
+  50% { transform: translateY(-4px) scale(1.015); }
+}
+@media (max-width: 760px) {
+  .spiderman-stage { grid-template-columns: 1fr; }
+  .spiderman-svg { max-width: 280px; margin: 0 auto; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .spiderman-leg, .spiderman-svg { animation: none; }
+}

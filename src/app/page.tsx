@@ -16,6 +16,7 @@ import { tradesFor, type ChartTradesByAccount } from "@/components/TradeDots";
 import { VerifierRobot } from "@/components/VerifierRobot";
 import { R1_MARK, R2_MARK, splitBySpeaker, stripAdxMentions, stripSpeakerMarks } from "@/lib/alignment";
 import { RobotMascot, type AvatarMode, type RobotMood } from "@/components/RobotMascot";
+import { SpidermanV1, type SpidermanReport } from "@/components/SpidermanV1";
 import {
   buildAllAccountsBriefing,
   buildAllAccountsShortUpdate,
@@ -38,7 +39,7 @@ const ALL = "tous";
 // sans modifier la telemetrie ni les robots. Les autres comptes gardent leurs libelles.
 const PI_ACCOUNT = "6736239";
 const PI_NAME = "PI v1.02";
-const PI_CONDITIONS = "lot 0,02 · TP 62 pts · pas de stop loss · M1 · MA 8 seule (Boom 80 → 79, Crash 10 → 15) · échelle 0-100 sur 81 bougies M1 sur Boom, 60 sur Crash";
+const PI_CONDITIONS = "lot 0,02 · TP 62 pts · pas de stop loss · M1 · MA 8 seule (Boom 80 → 79, Crash 10 → 15) · échelle 0-100 sur 81 bougies M1 sur Boom, 60 sur Crash · Spiderman v1 (validation Dalila pic/creux) avant l'ordre";
 
 type PodcastPhase = "off" | "speaking" | "waiting";
 
@@ -153,6 +154,7 @@ export default function HomePage() {
   const [m1Bars, setM1Bars] = useState<Record<string, [number, number, number, number, number][]>>({});
   // CDC-218 : trades par compte et par marche, pour les points d'entree et de fermeture
   const [chartTrades, setChartTrades] = useState<ChartTradesByAccount>(null);
+  const [spiderman, setSpiderman] = useState<SpidermanReport>(null);
   useEffect(() => {
     let stop = false;
     const load = async () => {
@@ -161,12 +163,14 @@ export default function HomePage() {
         if (!res.ok) return;
         const payload = (await res.json()) as {
           m1_bars?: Record<string, [number, number, number, number, number][]> | null;
-          spike_counters?: { chart_trades?: ChartTradesByAccount } | null;
+          spike_counters?: { chart_trades?: ChartTradesByAccount; spiderman_v1?: SpidermanReport } | null;
         };
         if (!stop && payload.m1_bars) setM1Bars(payload.m1_bars);
         // CDC-218 : trades PI v1.02 reconstruits par le pont (points entree / fermeture)
         const ct = payload.spike_counters?.chart_trades;
         if (!stop && ct && typeof ct === "object") setChartTrades(ct);
+        const sp = payload.spike_counters?.spiderman_v1;
+        if (!stop && sp && typeof sp === "object") setSpiderman(sp);
       } catch {
         // affichage seulement : on garde les dernieres bougies recues
       }
@@ -783,7 +787,7 @@ export default function HomePage() {
             <div className="kicker">{selected === PI_ACCOUNT ? PI_NAME : "PEI Cassure M5"}</div>
             <h1>Agent &amp; Robot Live</h1>
             <p className="muted small">Suivi Roland · heure de La Réunion (UTC+4)</p>
-            <p className="muted small" data-build={APP_BUILD}>{selected === PI_ACCOUNT ? "PI v1.02 · lot 0,02 · TP 62 pts · pas de stop loss · M1 · MA 8 seule (Boom 80 → 79, Crash 10 → 15) · échelle 0-100 sur 81 bougies M1 sur Boom, 60 sur Crash" : APP_BUILD}</p>
+            <p className="muted small" data-build={APP_BUILD}>{selected === PI_ACCOUNT ? "PI v1.02 · lot 0,02 · TP 62 pts · pas de stop loss · M1 · MA 8 seule (Boom 80 → 79, Crash 10 → 15) · échelle 0-100 sur 81 bougies M1 sur Boom, 60 sur Crash · Spiderman v1 (validation Dalila pic/creux) avant l'ordre" : APP_BUILD}</p>
           </div>
           <div className="live" aria-live="polite">
             <span className={stale ? "dot stale" : "dot"} />
@@ -812,7 +816,7 @@ export default function HomePage() {
           </>
         )}
 
-        {selected === ALL && (
+      {selected === ALL && (
           <p className="small muted">Vue consolidée de tous les comptes Headway enregistrés.</p>
         )}
 
@@ -838,6 +842,10 @@ export default function HomePage() {
         </div>
         {error && <p className="erreur">{error}</p>}
       </header>
+
+      {(selected === ALL || selected === PI_ACCOUNT || selected === "6096827") && (
+        <SpidermanV1 report={spiderman} chartTrades={chartTrades} />
+      )}
 
       <section className="account-switch">
         <div className="chips">
@@ -972,7 +980,7 @@ export default function HomePage() {
                       <span className={market.direction === "VENTE seule" ? "dir-sell" : "dir-buy"}>{market.direction}</span>
                     </header>
                     {current.meta.id === PI_ACCOUNT ? (
-                      <p className="small muted">TP 62 pts · pas de stop loss · lot 0,02 · M1 · MA 8 seule (Boom 80 → 79, Crash 10 → 15) · échelle 0-100 sur 81 bougies M1 sur Boom, 60 sur Crash</p>
+                      <p className="small muted">TP 62 pts · pas de stop loss · lot 0,02 · M1 · MA 8 seule (Boom 80 → 79, Crash 10 → 15) · échelle 0-100 sur 81 bougies M1 sur Boom, 60 sur Crash · Spiderman v1 (validation Dalila pic/creux) avant l'ordre</p>
                     ) : (
                       <p className="small muted">
                         TP/SL {market.tp}/{market.sl} pts · lot {formatLot(market.lot)} · M5 · {market.lookback} bougies
@@ -1232,8 +1240,8 @@ function AgentPanel({
       <div className="rules">
         {account.meta.id === PI_ACCOUNT ? (
           <>
-            <p><strong>Robot actif.</strong> {PI_NAME} (PEI_BoomCrash_Auto_v102) sur BOOM_100, BOOM_200, CRASH_100 et CRASH_200. Unité de temps M1. Signal MA 8 seule (Boom 80 → 79, Crash 10 → 15) · échelle 0-100 sur 81 bougies M1 sur Boom, 60 sur Crash, actuellement en pause manuelle.</p>
-            <p><strong>Conditions.</strong> Lot 0,02 · TP 62 pts · pas de stop loss · M1 · MA 8 seule (Boom 80 → 79, Crash 10 → 15) · échelle 0-100 sur 81 bougies M1 sur Boom, 60 sur Crash.</p>
+            <p><strong>Robot actif.</strong> {PI_NAME} (PEI_BoomCrash_Auto_v102) sur BOOM_100, BOOM_200, CRASH_100 et CRASH_200. Unité de temps M1. Signal MA 8 seule (Boom 80 → 79, Crash 10 → 15) · échelle 0-100 sur 81 bougies M1 sur Boom, 60 sur Crash · Spiderman v1 (validation Dalila pic/creux) avant l'ordre, actuellement en pause manuelle.</p>
+            <p><strong>Conditions.</strong> Lot 0,02 · TP 62 pts · pas de stop loss · M1 · MA 8 seule (Boom 80 → 79, Crash 10 → 15) · échelle 0-100 sur 81 bougies M1 sur Boom, 60 sur Crash · Spiderman v1 (validation Dalila pic/creux) avant l'ordre.</p>
           </>
         ) : (
         <>
