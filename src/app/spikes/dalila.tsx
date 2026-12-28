@@ -142,8 +142,8 @@ export function validateMarket(sym: string, m: DalilaMarket | undefined, nowMs: 
     // CDC-233 (Roland 27/12) : SpikeCounter entre 1 bougie apres le pic / le creux, avec la meche (affichage seulement).
     const wick = wickAnalyze(sym, bars ?? []);
     const side = boom
-      ? cur >= 90 ? "MA 8 en phase haute (≥ 90)" : "MA 8 sous 90, hors phase haute"
-      : cur <= 9 ? "MA 8 en phase basse (≤ 9)" : "MA 8 au-dessus de 9, hors phase basse";
+      ? cur >= 91 ? "MA 8 en phase haute (≥ 91)" : "MA 8 sous 91, hors phase haute"
+      : cur <= 11 ? "MA 8 en phase basse (≤ 11)" : "MA 8 au-dessus de 11, hors phase basse";
     checks.push({
       label: "MA 8",
       state: wick.signalOnLastClosed ? "ok" : "wait",
@@ -153,37 +153,37 @@ export function validateMarket(sym: string, m: DalilaMarket | undefined, nowMs: 
         cur.toFixed(1) +
         " · bougie précédente " +
         prev.toFixed(1) +
-        (boom ? " · phase haute (MA 8 ≥ 90) : " : " · phase basse (MA 8 ≤ 9) : ") +
+        (boom ? " · phase haute (MA 8 ≥ 91) : " : " · phase basse (MA 8 ≤ 11) : ") +
         (wick.inPhase ? "en cours" : "non") +
         (wick.inPhase ? (wick.taken ? " · première bougie avec mèche déjà vue" : " · première bougie avec mèche pas encore vue") : ""),
     });
     if (boom) {
       if (wick.signalOnLastClosed) {
         tone = "ok";
-        title = "Vente : 1 bougie après le pic (mèche haute, phase MA 8 ≥ 90)";
+        title = "Vente : 1 bougie après le pic (mèche haute, phase MA 8 ≥ 91)";
       } else if (wick.inPhase && wick.taken) {
         tone = "wait";
-        title = "Phase haute MA 8 ≥ 90 : la première bougie avec mèche haute est déjà passée";
+        title = "Phase haute MA 8 ≥ 91 : la première bougie avec mèche haute est déjà passée";
       } else if (wick.inPhase) {
         tone = "wait";
-        title = "Attente vente : phase MA 8 ≥ 90, première bougie qui fait le plus haut de la phase avec une mèche haute";
+        title = "Attente vente : phase MA 8 ≥ 91, première bougie qui fait le plus haut de la phase avec une mèche haute";
       } else {
         tone = "wait";
-        title = "Attente vente : MA 8 hors phase ≥ 90, entrée 1 bougie après le pic (mèche haute)";
+        title = "Attente vente : MA 8 hors phase ≥ 91, entrée 1 bougie après le pic (mèche haute)";
       }
     } else {
       if (wick.signalOnLastClosed) {
         tone = "ok";
-        title = "Achat : 1 bougie après le creux (mèche basse, phase MA 8 ≤ 9)";
+        title = "Achat : 1 bougie après le creux (mèche basse, phase MA 8 ≤ 11)";
       } else if (wick.inPhase && wick.taken) {
         tone = "wait";
-        title = "Phase basse MA 8 ≤ 9 : la première bougie avec mèche basse est déjà passée";
+        title = "Phase basse MA 8 ≤ 11 : la première bougie avec mèche basse est déjà passée";
       } else if (wick.inPhase) {
         tone = "wait";
-        title = "Attente achat : phase MA 8 ≤ 9, première bougie qui fait le plus bas de la phase avec une mèche basse";
+        title = "Attente achat : phase MA 8 ≤ 11, première bougie qui fait le plus bas de la phase avec une mèche basse";
       } else {
         tone = "wait";
-        title = "Attente achat : MA 8 hors phase ≤ 9, entrée 1 bougie après le creux (mèche basse)";
+        title = "Attente achat : MA 8 hors phase ≤ 11, entrée 1 bougie après le creux (mèche basse)";
       }
     }
   }
@@ -311,7 +311,7 @@ export function ma8SeqState(sym: string, levels: { t: number; lv: number }[]): {
 // CDC-233 (Roland 27/12 23:36-23:42) : nouvelle entree SpikeCounter, copie de la logique meche du robot
 // PEI_SpikeCounter_v100 (CheckWickEntry / WickFeedClosed), affichage seulement.
 // Niveau MA 8 connu a la cloture de la bougie c = EMA 8 Close, echelle 0-100 sur ema[c-W .. c], W = 70 Boom / 60 Crash.
-// Phase haute Boom = suite de bougies M1 cloturees dont ce niveau est >= 90 ; phase basse Crash = niveau <= 9.
+// Phase haute Boom = suite de bougies M1 cloturees dont ce niveau est >= 91 ; phase basse Crash = niveau <= 11. (CDC-246 : 91 / 11, Roland 28/12)
 // Boom : dans la phase haute, la premiere bougie cloturee qui fait le plus haut de la phase (high >= plus haut precedent)
 //   et laisse une meche haute (high - max(open, close) > 0) donne une vente a l'ouverture de la bougie suivante.
 // Crash : miroir (nouveau plus bas de la phase, meche basse min(open, close) - low > 0) -> achat a l'ouverture suivante.
@@ -341,7 +341,7 @@ export function wickAnalyze(sym: string, bars: [number, number, number, number, 
     }
     const ok = hi > lo;
     const lvl = ok ? (100 * (ema[c] - lo)) / (hi - lo) : 0;
-    const inzone = ok && (boom ? lvl >= 90 : lvl <= 9);
+    const inzone = ok && (boom ? lvl >= 91 : lvl <= 11);
     let sig = false;
     if (!inzone) {
       inPhase = false;
@@ -398,10 +398,10 @@ export function Ma8Panel({ sym, bars }: { sym: string; bars: [number, number, nu
   return (
     <div className="dalila-chart dalila-ma8">
       <svg viewBox={"0 0 " + W + " " + H} role="img" aria-label={"MA 8 échelle 0-100 " + label(sym)}>
-        {[90, 9].map((lv) => (
+        {[91, 11].map((lv) => (
           <g key={lv}>
             <line x1={padL} x2={W - padR} y1={y(lv)} y2={y(lv)} className="dalila-ma8-level" />
-            <text x={W - padR + 3} y={y(lv) + (lv === 90 ? -1 : 6)} className="dalila-axis">{lv}</text>
+            <text x={W - padR + 3} y={y(lv) + (lv === 91 ? -1 : 6)} className="dalila-axis">{lv}</text>
           </g>
         ))}
         {/* CDC-233 : niveaux jaunes 89 / 10 (ancienne entree 90 -> 89 / 9 -> 10) retires : SpikeCounter entre sur la regle meche */}
@@ -425,7 +425,7 @@ export function Ma8Panel({ sym, bars }: { sym: string; bars: [number, number, nu
         )}
       </svg>
       <div className="dalila-chart-legend small muted">
-        <span className="dalila-signal-key">○ entrée SpikeCounter (Boom : 1 bougie après le pic, mèche haute, phase MA 8 ≥ 90 · Crash : 1 bougie après le creux, mèche basse, phase ≤ 9)</span> · MA 8 jaune (EMA 8, clôture, M1, décalage 1) · échelle 0-100 sur {ma8Win} bougies M1 fermées + bougie en cours · niveau actuel {lastLv.toFixed(1)}
+        <span className="dalila-signal-key">○ entrée SpikeCounter (Boom : 1 bougie après le pic, mèche haute, phase MA 8 ≥ 91 · Crash : 1 bougie après le creux, mèche basse, phase ≤ 11)</span> · MA 8 jaune (EMA 8, clôture, M1, décalage 1) · échelle 0-100 sur {ma8Win} bougies M1 fermées + bougie en cours · niveau actuel {lastLv.toFixed(1)}
       </div>
     </div>
   );
@@ -799,7 +799,7 @@ export default function DalilaPanel({
         })}
       </div>
       <p className="muted small">
-        Cette page affiche seulement : elle ne passe aucun ordre et ne change aucun réglage. Depuis le 21/12 07:19, l'entrée suit la MA 8. La MA 8 est l'exponentielle période 8 sur la clôture M1, décalage 1, mise à l'échelle de 0 à 100 sur les 70 dernières bougies M1 fermées sur Boom, 60 sur Crash, plus la bougie en cours. SpikeCounter : sur Boom, dans la phase MA 8 ≥ 90, la première bougie qui fait le plus haut de la phase et clôture avec une mèche haute donne une vente à l'ouverture de la bougie suivante, soit 1 bougie après le pic. Sur Crash, dans la phase MA 8 ≤ 9, la première bougie qui fait le plus bas de la phase et clôture avec une mèche basse donne un achat à l'ouverture de la bougie suivante, soit 1 bougie après le creux. Le spike ne décide plus l'entrée. Graphiques : bougies M5 de PEI_Observer (60 dernières bougies M5), avec la MA 8 (EMA 8 sur la clôture M5) tracée sur les bougies ; un spike très bref peut y être plus petit qu'en réel.
+        Cette page affiche seulement : elle ne passe aucun ordre et ne change aucun réglage. Depuis le 21/12 07:19, l'entrée suit la MA 8. La MA 8 est l'exponentielle période 8 sur la clôture M1, décalage 1, mise à l'échelle de 0 à 100 sur les 70 dernières bougies M1 fermées sur Boom, 60 sur Crash, plus la bougie en cours. SpikeCounter : sur Boom, dans la phase MA 8 ≥ 91, la première bougie qui fait le plus haut de la phase et clôture avec une mèche haute donne une vente à l'ouverture de la bougie suivante, soit 1 bougie après le pic. Sur Crash, dans la phase MA 8 ≤ 11, la première bougie qui fait le plus bas de la phase et clôture avec une mèche basse donne un achat à l'ouverture de la bougie suivante, soit 1 bougie après le creux. Le spike ne décide plus l'entrée. Graphiques : bougies M5 de PEI_Observer (60 dernières bougies M5), avec la MA 8 (EMA 8 sur la clôture M5) tracée sur les bougies ; un spike très bref peut y être plus petit qu'en réel.
       </p>
     </section>
   );
