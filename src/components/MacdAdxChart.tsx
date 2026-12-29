@@ -1,7 +1,21 @@
 "use client";
 
 import type { IndicatorPoint, MarketState } from "@/lib/types";
-import { ma8Levels, ma8SignalTimes } from "@/app/spikes/dalila";
+import { ma8Levels } from "@/app/spikes/dalila";
+
+// Roland 29/12 18:51 : PI v1.02 entre immediatement sur bougies M1 cloturees :
+// Crash achat quand la MA 8 atteint 0 (passe de plus de 0 a 0) ; Boom vente quand la MA 8 atteint 100 (passe de moins de 100 a 100).
+// Chaque point de ma8Levels est le niveau connu a l ouverture de cette bougie (= cloture de la precedente) ; le rond vert est sur la bougie d entree.
+function piCrossTimes252(sym: string, levels: { t: number; lv: number }[]): Set<number> {
+  const boom = sym.toUpperCase().includes("BOOM");
+  const out = new Set<number>();
+  for (let i = 1; i < levels.length; i++) {
+    const prev = levels[i - 1].lv;
+    const cur = levels[i].lv;
+    if (boom ? prev < 100 && cur >= 100 : prev > 0 && cur <= 0) out.add(levels[i].t);
+  }
+  return out;
+}
 
 const W = 360;
 const H = 170;
@@ -20,7 +34,7 @@ function path(values: number[], x: (i: number) => number, y: (v: number) => numb
 
 /** Mini sous-graphique MACD(12,26,9) seul (Radio v12 : ADX retiré à la demande de Roland). */
 // CDC-207 (Roland 24/12) : sur la page principale (Robot PI), la courbe MA 8 jaune M1 (echelle 0-100),
-// les niveaux 9 / 90 (et 10 / 89) et les ronds verts des signaux MA 8 sont dessines DANS la fenetre MACD.
+// les niveaux 0 / 100 et les ronds verts des signaux MA 8 sont dessines DANS la fenetre MACD.
 // Meme calcul que la page /spikes (ma8Levels / ma8SignalTimes). Axe MA 8 a droite (0-100). Affichage seulement.
 export function MacdAdxChart({ market, ma8Bars }: { market: MarketState; ma8Bars?: [number, number, number, number, number][] }) {
   const series: IndicatorPoint[] = (market.indicatorSeries ?? []).filter(
@@ -55,7 +69,7 @@ export function MacdAdxChart({ market, ma8Bars }: { market: MarketState; ma8Bars
 
   const ma8Win = market.symbol.toUpperCase().includes("BOOM") ? 70 : 60; // CDC-220 : 70 bougies M1 Boom, 60 Crash
   const ma8All = ma8Bars && ma8Bars.length > 0 ? ma8Levels(ma8Bars, ma8Win) : [];
-  const ma8Signals = ma8All.length > 0 ? ma8SignalTimes(market.symbol, ma8All) : new Set<number>();
+  const ma8Signals = ma8All.length > 0 ? piCrossTimes252(market.symbol, ma8All) : new Set<number>();
   const endMs = market.indicatorTime ? Date.parse(market.indicatorTime) : NaN;
   const startMs = Number.isFinite(endMs) ? endMs - (n - 1) * 60000 : NaN;
   const ma8Shown = Number.isFinite(startMs)
@@ -110,18 +124,13 @@ export function MacdAdxChart({ market, ma8Bars }: { market: MarketState; ma8Bars
         <path d={path(signal, x, y)} fill="none" stroke="#fb923c" strokeWidth={1} />
         {ma8Shown.length > 0 && (
           <g className="macd-ma8-overlay">
-            {[90, 9].map((lv) => (
+            {[100, 0].map((lv) => (
               <g key={"l" + lv}>
                 <line x1={PAD_L} x2={W - PAD_R} y1={yMa(lv)} y2={yMa(lv)} stroke="#9aa3b2" strokeWidth={0.6} strokeDasharray="3 3" opacity={0.8} />
-                <text x={W - PAD_R + 3} y={yMa(lv) + (lv === 90 ? -1 : 6)} fontSize={7} fill="#9aa3b2" fontFamily="ui-monospace, monospace">{lv}</text>
+                <text x={W - PAD_R + 3} y={yMa(lv) + (lv === 100 ? -1 : 6)} fontSize={7} fill="#9aa3b2" fontFamily="ui-monospace, monospace">{lv}</text>
               </g>
             ))}
-            {[89, 10].map((lv) => (
-              <g key={"y" + lv}>
-                <line x1={PAD_L} x2={W - PAD_R} y1={yMa(lv)} y2={yMa(lv)} stroke="#facc15" strokeWidth={0.8} strokeDasharray="3 2" opacity={0.9} />
-                <text x={W - PAD_R + 3} y={yMa(lv) + (lv === 89 ? 6.5 : -1.5)} fontSize={7} fill="#facc15" fontFamily="ui-monospace, monospace">{lv}</text>
-              </g>
-            ))}
+            {/* CDC-252 : lignes 89 / 10 (3e etape de l ancienne regle PI) retirees */}
             {[0, 100].map((lv) => (
               <text key={"e" + lv} x={W - PAD_R + 3} y={yMa(lv) + (lv === 100 ? 6 : -1)} fontSize={6.5} fill="#6b7686" fontFamily="ui-monospace, monospace">{lv}</text>
             ))}

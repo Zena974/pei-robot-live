@@ -39,7 +39,7 @@ const ALL = "tous";
 // sans modifier la telemetrie ni les robots. Les autres comptes gardent leurs libelles.
 const PI_ACCOUNT = "6736239";
 const PI_NAME = "PI v1.02";
-const PI_CONDITIONS = "lot 0,02 · TP 62 pts · pas de stop loss · M1 · MA 8 seule (Boom 90 → 89, Crash 9 → 10) · échelle 0-100 sur 70 bougies M1 sur Boom, 60 sur Crash · Spiderman v1 (validation Dalila pic/creux) avant l'ordre";
+const PI_CONDITIONS = "lot 0,02 · TP 62 pts · pas de stop loss · M1 · entrée immédiate MA 8 (Crash : achat dès que la MA 8 atteint 0 ; Boom : vente dès que la MA 8 atteint 100 ; bougies M1 clôturées) · échelle 0-100 sur 70 bougies M1 sur Boom, 60 sur Crash · sans Spiderman v1";
 
 type PodcastPhase = "off" | "speaking" | "waiting";
 
@@ -787,7 +787,7 @@ export default function HomePage() {
             <div className="kicker">{selected === PI_ACCOUNT ? PI_NAME : "PEI Cassure M5"}</div>
             <h1>Agent &amp; Robot Live</h1>
             <p className="muted small">Suivi Roland · heure de La Réunion (UTC+4)</p>
-            <p className="muted small" data-build={APP_BUILD}>{selected === PI_ACCOUNT ? "PI v1.02 · lot 0,02 · TP 62 pts · pas de stop loss · M1 · MA 8 seule (Boom 90 → 89, Crash 9 → 10) · échelle 0-100 sur 70 bougies M1 sur Boom, 60 sur Crash · Spiderman v1 (validation Dalila pic/creux) avant l'ordre" : APP_BUILD}</p>
+            <p className="muted small" data-build={APP_BUILD}>{selected === PI_ACCOUNT ? "PI v1.02 · lot 0,02 · TP 62 pts · pas de stop loss · M1 · entrée immédiate MA 8 (Crash : achat dès que la MA 8 atteint 0 ; Boom : vente dès que la MA 8 atteint 100 ; bougies M1 clôturées) · échelle 0-100 sur 70 bougies M1 sur Boom, 60 sur Crash · sans Spiderman v1" : APP_BUILD}</p>
           </div>
           <div className="live" aria-live="polite">
             <span className={stale ? "dot stale" : "dot"} />
@@ -980,7 +980,7 @@ export default function HomePage() {
                       <span className={market.direction === "VENTE seule" ? "dir-sell" : "dir-buy"}>{market.direction}</span>
                     </header>
                     {current.meta.id === PI_ACCOUNT ? (
-                      <p className="small muted">TP 62 pts · pas de stop loss · lot 0,02 · M1 · MA 8 seule (Boom 90 → 89, Crash 9 → 10) · échelle 0-100 sur 70 bougies M1 sur Boom, 60 sur Crash · Spiderman v1 (validation Dalila pic/creux) avant l'ordre</p>
+                      <p className="small muted">TP 62 pts · pas de stop loss · lot 0,02 · M1 · entrée immédiate MA 8 (Crash : achat dès que la MA 8 atteint 0 ; Boom : vente dès que la MA 8 atteint 100 ; bougies M1 clôturées) · échelle 0-100 sur 70 bougies M1 sur Boom, 60 sur Crash · sans Spiderman v1</p>
                     ) : (
                       <p className="small muted">
                         TP/SL {market.tp}/{market.sl} pts · lot {formatLot(market.lot)} · M5 · {market.lookback} bougies
@@ -1240,8 +1240,8 @@ function AgentPanel({
       <div className="rules">
         {account.meta.id === PI_ACCOUNT ? (
           <>
-            <p><strong>Robot actif.</strong> {PI_NAME} (PEI_BoomCrash_Auto_v102) sur BOOM_100, BOOM_200, CRASH_100 et CRASH_200. Unité de temps M1. Signal MA 8 seule (Boom 90 → 89, Crash 9 → 10) · échelle 0-100 sur 70 bougies M1 sur Boom, 60 sur Crash · Spiderman v1 (validation Dalila pic/creux) avant l'ordre, trading actif 24h/24 (pause quotidienne 09h00–14h00 retirée).</p>
-            <p><strong>Conditions.</strong> Lot 0,02 · TP 62 pts · pas de stop loss · M1 · MA 8 seule (Boom 90 → 89, Crash 9 → 10) · échelle 0-100 sur 70 bougies M1 sur Boom, 60 sur Crash · Spiderman v1 (validation Dalila pic/creux) avant l'ordre.</p>
+            <p><strong>Robot actif.</strong> {PI_NAME} (PEI_BoomCrash_Auto_v102) sur BOOM_100, BOOM_200, CRASH_100 et CRASH_200. Unité de temps M1. Signal entrée immédiate MA 8 (Crash : achat dès que la MA 8 atteint 0 ; Boom : vente dès que la MA 8 atteint 100 ; bougies M1 clôturées) · échelle 0-100 sur 70 bougies M1 sur Boom, 60 sur Crash · sans Spiderman v1, trading actif 24h/24 (pause quotidienne 09h00–14h00 retirée).</p>
+            <p><strong>Conditions.</strong> Lot 0,02 · TP 62 pts · pas de stop loss · M1 · entrée immédiate MA 8 (Crash : achat dès que la MA 8 atteint 0 ; Boom : vente dès que la MA 8 atteint 100 ; bougies M1 clôturées) · échelle 0-100 sur 70 bougies M1 sur Boom, 60 sur Crash · sans Spiderman v1.</p>
           </>
         ) : (
         <>
