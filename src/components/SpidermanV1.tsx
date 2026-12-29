@@ -337,7 +337,7 @@ export function SpidermanV1({
           <div className="kicker">PI v1.02</div>
           <h2>Spiderman v1</h2>
           <p className="small muted">
-            Spiderman v1 ne valide plus les entrées de PI v1.02 (Roland 29/12 18:51) : entrée immédiate MA 8, Crash achat dès que la MA 8 atteint 0, Boom vente dès que la MA 8 atteint 100.
+            Spiderman v1 ne valide plus les entrées de PI v1.02 (Roland 29/12 22:39) : entrée immédiate MA 8, Crash achat dès que la MA 8 atteint 0, Boom vente dès que la MA 8 atteint 94 ou plus.
           </p>
         </div>
         <div className="spiderman-music">

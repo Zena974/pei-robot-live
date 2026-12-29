@@ -3,8 +3,8 @@
 import type { IndicatorPoint, MarketState } from "@/lib/types";
 import { ma8Levels } from "@/app/spikes/dalila";
 
-// Roland 29/12 18:51 : PI v1.02 entre immediatement sur bougies M1 cloturees :
-// Crash achat quand la MA 8 atteint 0 (passe de plus de 0 a 0) ; Boom vente quand la MA 8 atteint 100 (passe de moins de 100 a 100).
+// Roland 29/12 22:39 : PI v1.02 entre immediatement sur bougies M1 cloturees :
+// Crash achat quand la MA 8 atteint 0 (passe de plus de 0 a 0) ; Boom vente quand la MA 8 atteint 94 ou plus (passe de moins de 94 a 94 ou plus).
 // Chaque point de ma8Levels est le niveau connu a l ouverture de cette bougie (= cloture de la precedente) ; le rond vert est sur la bougie d entree.
 function piCrossTimes252(sym: string, levels: { t: number; lv: number }[]): Set<number> {
   const boom = sym.toUpperCase().includes("BOOM");
@@ -12,7 +12,7 @@ function piCrossTimes252(sym: string, levels: { t: number; lv: number }[]): Set<
   for (let i = 1; i < levels.length; i++) {
     const prev = levels[i - 1].lv;
     const cur = levels[i].lv;
-    if (boom ? prev < 100 && cur >= 100 : prev > 0 && cur <= 0) out.add(levels[i].t);
+    if (boom ? prev < 94 && cur >= 94 : prev > 0 && cur <= 0) out.add(levels[i].t);
   }
   return out;
 }
@@ -34,7 +34,7 @@ function path(values: number[], x: (i: number) => number, y: (v: number) => numb
 
 /** Mini sous-graphique MACD(12,26,9) seul (Radio v12 : ADX retiré à la demande de Roland). */
 // CDC-207 (Roland 24/12) : sur la page principale (Robot PI), la courbe MA 8 jaune M1 (echelle 0-100),
-// les niveaux 0 / 100 et les ronds verts des signaux MA 8 sont dessines DANS la fenetre MACD.
+// les niveaux 0 / 94 et les ronds verts des signaux MA 8 sont dessines DANS la fenetre MACD.
 // Meme calcul que la page /spikes (ma8Levels / ma8SignalTimes). Axe MA 8 a droite (0-100). Affichage seulement.
 export function MacdAdxChart({ market, ma8Bars }: { market: MarketState; ma8Bars?: [number, number, number, number, number][] }) {
   const series: IndicatorPoint[] = (market.indicatorSeries ?? []).filter(
@@ -124,10 +124,10 @@ export function MacdAdxChart({ market, ma8Bars }: { market: MarketState; ma8Bars
         <path d={path(signal, x, y)} fill="none" stroke="#fb923c" strokeWidth={1} />
         {ma8Shown.length > 0 && (
           <g className="macd-ma8-overlay">
-            {[100, 0].map((lv) => (
+            {[94, 0].map((lv) => (
               <g key={"l" + lv}>
                 <line x1={PAD_L} x2={W - PAD_R} y1={yMa(lv)} y2={yMa(lv)} stroke="#9aa3b2" strokeWidth={0.6} strokeDasharray="3 3" opacity={0.8} />
-                <text x={W - PAD_R + 3} y={yMa(lv) + (lv === 100 ? -1 : 6)} fontSize={7} fill="#9aa3b2" fontFamily="ui-monospace, monospace">{lv}</text>
+                <text x={W - PAD_R + 3} y={yMa(lv) + (lv === 94 ? -1 : 6)} fontSize={7} fill="#9aa3b2" fontFamily="ui-monospace, monospace">{lv}</text>
               </g>
             ))}
             {/* CDC-252 : lignes 89 / 10 (3e etape de l ancienne regle PI) retirees */}

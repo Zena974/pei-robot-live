@@ -141,7 +141,7 @@ export function validateMarket(sym: string, m: DalilaMarket | undefined, nowMs: 
   } else {
     // CDC-233 (Roland 27/12) : SpikeCounter entre 1 bougie apres le pic / le creux, avec la meche (affichage seulement).
     const wick = wickAnalyze(sym, bars ?? []);
-    const side = boom ? "Boom : vente quand la MA 8 atteint 100" : "Crash : achat quand la MA 8 atteint 0";
+    const side = boom ? "Boom : vente quand la MA 8 atteint 94 ou plus" : "Crash : achat quand la MA 8 atteint 0";
     checks.push({
       label: "MA 8",
       state: wick.signalOnLastClosed ? "ok" : "wait",
@@ -155,16 +155,16 @@ export function validateMarket(sym: string, m: DalilaMarket | undefined, nowMs: 
     if (boom) {
       if (wick.signalOnLastClosed) {
         tone = "ok";
-        title = "Vente : la MA 8 vient d'atteindre 100";
+        title = "Vente : la MA 8 vient d'atteindre 94 ou plus";
       } else if (wick.inPhase && wick.taken) {
         tone = "wait";
-        title = "Attente vente : Boom, vente immédiate quand la MA 8 atteint 100";
+        title = "Attente vente : Boom, vente immédiate quand la MA 8 atteint 94 ou plus";
       } else if (wick.inPhase) {
         tone = "wait";
-        title = "Attente vente : Boom, vente immédiate quand la MA 8 atteint 100";
+        title = "Attente vente : Boom, vente immédiate quand la MA 8 atteint 94 ou plus";
       } else {
         tone = "wait";
-        title = "Attente vente : Boom, vente immédiate quand la MA 8 atteint 100";
+        title = "Attente vente : Boom, vente immédiate quand la MA 8 atteint 94 ou plus";
       }
     } else {
       if (wick.signalOnLastClosed) {
@@ -344,9 +344,9 @@ export function wickAnalyze(sym: string, bars: [number, number, number, number, 
     prevOkStore251 = ok;
     const inzone = ok && (boom ? lvl >= 91 : lvl <= 11);
     let sig = false;
-    // Roland 29/12 18:51 : Crash achat quand la MA 8 atteint 0 ; Boom vente quand la MA 8 atteint 100 (bougies M1 cloturees).
+    // Roland 29/12 22:39 : Crash achat quand la MA 8 atteint 0 ; Boom vente quand la MA 8 atteint 94 ou plus (bougies M1 cloturees).
     {
-      if (prevOk251 && ok && (boom ? prevLvl251 < 100 && lvl >= 100 : prevLvl251 > 0 && lvl <= 0)) sig = true;
+      if (prevOk251 && ok && (boom ? prevLvl251 < 94 && lvl >= 94 : prevLvl251 > 0 && lvl <= 0)) sig = true;
     }
     if (!inzone) {
       inPhase = false;
@@ -402,10 +402,10 @@ export function Ma8Panel({ sym, bars }: { sym: string; bars: [number, number, nu
   return (
     <div className="dalila-chart dalila-ma8">
       <svg viewBox={"0 0 " + W + " " + H} role="img" aria-label={"MA 8 échelle 0-100 " + label(sym)}>
-        {[100, 0].map((lv) => (
+        {[94, 0].map((lv) => (
           <g key={lv}>
             <line x1={padL} x2={W - padR} y1={y(lv)} y2={y(lv)} className="dalila-ma8-level" />
-            <text x={W - padR + 3} y={y(lv) + (lv === 100 ? -1 : 6)} className="dalila-axis">{lv}</text>
+            <text x={W - padR + 3} y={y(lv) + (lv === 94 ? -1 : 6)} className="dalila-axis">{lv}</text>
           </g>
         ))}
         {/* CDC-233 : niveaux jaunes 89 / 10 (ancienne entree 90 -> 89 / 9 -> 10) retires : SpikeCounter entre sur la regle meche */}
@@ -429,7 +429,7 @@ export function Ma8Panel({ sym, bars }: { sym: string; bars: [number, number, nu
         )}
       </svg>
       <div className="dalila-chart-legend small muted">
-        <span className="dalila-signal-key">○ entrée SpikeCounter (Boom : MA 8 atteint 100, vente immédiate · Crash : MA 8 atteint 0, achat immédiat)</span> · MA 8 jaune (EMA 8, clôture, M1, décalage 1) · échelle 0-100 sur {ma8Win} bougies M1 fermées + bougie en cours · niveau actuel {lastLv.toFixed(1)}
+        <span className="dalila-signal-key">○ entrée SpikeCounter (Boom : MA 8 atteint 94 ou plus, vente immédiate · Crash : MA 8 atteint 0, achat immédiat)</span> · MA 8 jaune (EMA 8, clôture, M1, décalage 1) · échelle 0-100 sur {ma8Win} bougies M1 fermées + bougie en cours · niveau actuel {lastLv.toFixed(1)}
       </div>
     </div>
   );
@@ -592,7 +592,7 @@ export function MiniCandles({
         />
       </svg>
       <div className="dalila-chart-legend small muted">
-        <span className="dalila-signal-key">○ entrée SpikeCounter (Boom : MA 8 atteint 100, vente immédiate · Crash : MA 8 atteint 0, achat immédiat)</span> · Bougies M5 · <span className="dalila-ma8-key">— MA 8</span> (EMA 8, clôture M5) · {hm(first)} → {hm(last)} · ▲ spike ≥ {RULE_MIN_PTS} pts vu sur le graphique · ┊ dernier spike du robot
+        <span className="dalila-signal-key">○ entrée SpikeCounter (Boom : MA 8 atteint 94 ou plus, vente immédiate · Crash : MA 8 atteint 0, achat immédiat)</span> · Bougies M5 · <span className="dalila-ma8-key">— MA 8</span> (EMA 8, clôture M5) · {hm(first)} → {hm(last)} · ▲ spike ≥ {RULE_MIN_PTS} pts vu sur le graphique · ┊ dernier spike du robot
         <TradeDotsLegend />
         {stale ? " · prix non à jour" : ""}
       </div>
@@ -803,7 +803,7 @@ export default function DalilaPanel({
         })}
       </div>
       <p className="muted small">
-        Cette page affiche seulement : elle ne passe aucun ordre et ne change aucun réglage. Depuis le 21/12 07:19, l'entrée suit la MA 8. La MA 8 est l'exponentielle période 8 sur la clôture M1, décalage 1, mise à l'échelle de 0 à 100 sur les 70 dernières bougies M1 fermées sur Boom, 60 sur Crash, plus la bougie en cours. SpikeCounter, spike m1 et Gros spike mèche (Roland 29/12 18:51) : sur Crash, achat immédiat quand la MA 8 atteint 0 ; sur Boom, vente immédiate quand la MA 8 atteint 100. Une seule entrée par atteinte de 0 / 100, pas de nouvelle entrée si une position est déjà ouverte. Le spike ne décide plus l'entrée. Graphiques : bougies M5 de PEI_Observer (60 dernières bougies M5), avec la MA 8 (EMA 8 sur la clôture M5) tracée sur les bougies ; un spike très bref peut y être plus petit qu'en réel.
+        Cette page affiche seulement : elle ne passe aucun ordre et ne change aucun réglage. Depuis le 21/12 07:19, l'entrée suit la MA 8. La MA 8 est l'exponentielle période 8 sur la clôture M1, décalage 1, mise à l'échelle de 0 à 100 sur les 70 dernières bougies M1 fermées sur Boom, 60 sur Crash, plus la bougie en cours. SpikeCounter, spike m1 et Gros spike mèche (Roland 29/12 22:39) : sur Crash, achat immédiat quand la MA 8 atteint 0 ; sur Boom, vente immédiate quand la MA 8 atteint 94 ou plus. Une seule entrée par atteinte de 0 / 94, pas de nouvelle entrée si une position est déjà ouverte. Le spike ne décide plus l'entrée. Graphiques : bougies M5 de PEI_Observer (60 dernières bougies M5), avec la MA 8 (EMA 8 sur la clôture M5) tracée sur les bougies ; un spike très bref peut y être plus petit qu'en réel.
       </p>
     </section>
   );
