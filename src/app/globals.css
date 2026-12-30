@@ -999,3 +999,7 @@ a.chip { text-decoration: none; display: inline-flex; align-items: center; }
 .spike-bilan-list .sb-gap { font-weight: 700; color: #f8fafc; }
 .spike-bilan-list li.is-good .sb-tag { color: #34d399; font-weight: 700; margin-left: auto; }
 .spike-bilan-list li.is-bad .sb-tag { color: #fb7185; font-weight: 700; margin-left: auto; }
+
+/* CDC-259 : Spiderman Ichimoku v105, tentacules derriere les cartes Boom 100 / Crash 100 pour que le texte reste lisible */
+.spiderman-hub:not(.spiderman-bilan-hub) .spiderman-legs-layer { z-index: 0; }
+.spiderman-hub:not(.spiderman-bilan-hub) .spiderman-market { position: relative; z-index: 3; }

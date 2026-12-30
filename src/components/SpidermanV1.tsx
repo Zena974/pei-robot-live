@@ -525,8 +525,8 @@ export function SpidermanV1({
             <ul className="spiderman-syms">
               {trades.map((t) => (
                 <li key={t.account + "-" + t.ticket + "-" + t.entry_time}>
-                  {t.account} · {t.symbol} · {t.side === "sell" ? "vente" : "achat"} {t.lot} lot · entrée {t.entry_time_reu || hms(Number(t.entry_time))}
-                  {t.closed ? " · fermé " + (t.close_time_reu || hms(Number(t.close_time))) : " · encore ouvert"}
+                  {t.account} · {t.symbol} · {t.side === "sell" ? "vente" : "achat"} {t.lot} lot · entrée {hms(Number(t.entry_time))}
+                  {t.closed ? " · fermé " + hms(Number(t.close_time)) : " · encore ouvert"}
                 </li>
               ))}
             </ul>

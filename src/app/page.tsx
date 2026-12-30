@@ -326,7 +326,15 @@ export default function HomePage() {
 
   const trades = useMemo(() => {
     let source = selected === ALL ? accounts.flatMap((a) => a.trades.map((t) => ({ ...t, accountId: a.meta.id }))) : (current?.trades ?? []).map((t) => ({ ...t, accountId: current?.meta.id ?? "" }));
-    if (selected === V105_ACCOUNT) source = source.filter((t) => v105Tickets.has(String(t.ticket)) && V105_MARKETS.includes(t.market));
+    if (selected === V105_ACCOUNT) {
+      // Le sens vient des deals reconnus par le pont (la telemetrie du compte 6778180 marque tous les trades "VENTE").
+      const sides = new Map<string, string>();
+      const bySym = chartTrades?.[V105_ACCOUNT];
+      if (bySym) for (const list of Object.values(bySym)) for (const t of list ?? []) if (t && t.robot === "ichimoku_v105") sides.set(String(t.ticket), t.side === "buy" ? "ACHAT" : "VENTE");
+      source = source
+        .filter((t) => v105Tickets.has(String(t.ticket)) && V105_MARKETS.includes(t.market))
+        .map((t) => ({ ...t, side: (sides.get(String(t.ticket)) as typeof t.side | undefined) ?? t.side }));
+    }
     return source
       .filter((t) => marketFilter === "Tous" || t.market === marketFilter)
       .sort((a, b) => b.time.localeCompare(a.time));
