@@ -11,6 +11,13 @@ const PI_DIALOGUE: { who: 1 | 2; text: string }[] = [
   { who: 2, text: "PI v1.02 · entrée immédiate MA 8 (Crash : achat dès que la MA 8 atteint 0 ; Boom : vente dès que la MA 8 atteint 94 ou plus ; bougies M1 clôturées) · lot 0,02 · TP 62 pts · pas de stop loss · M1 · échelle 0-100 sur 70 bougies M1 sur Boom, 60 sur Crash." },
 ];
 
+// CDC-259 (Roland 30/12/2026) : sur la vue du compte 6778180, le 2e robot parle d'Ichimoku v105 (affichage seulement).
+const V105_DIALOGUE: { who: 1 | 2; text: string }[] = [
+  { who: 1, text: "Ichimoku v105 sur Boom 100 et Crash 100 en M1 : 5 positions de 0,01 lot, TP 62 pts, pas de stop loss." },
+  { who: 2, text: "Ichimoku v105 · seulement les croisements : Boom 100 vend dès que la rouge passe au-dessus de la verte, Crash 100 achète dès que la verte passe au-dessus de la rouge." },
+];
+const V105_TEXT = "Ichimoku (30, 2, 40) · seulement les croisements · Boom 100 vend dès que la rouge passe au-dessus de la verte · Crash 100 achète dès que la verte passe au-dessus de la rouge · 5 positions de 0,01 lot · TP 62 pts · pas de stop loss · M1";
+
 export function VerifierRobot({
   markets,
   trades,
@@ -20,6 +27,7 @@ export function VerifierRobot({
   onPlayDialogue,
   dialoguePlaying = false,
   piLabels = false,
+  v105Labels = false,
 }: {
   markets: MarketState[];
   trades: TradeRecord[];
@@ -29,7 +37,9 @@ export function VerifierRobot({
   onPlayDialogue?: () => void;
   dialoguePlaying?: boolean;
   piLabels?: boolean;
+  v105Labels?: boolean;
 }) {
+  const robotLabels = piLabels || v105Labels;
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const report = alignmentReport(markets);
   const verdict = verifierVerdict(report);
@@ -75,27 +85,29 @@ export function VerifierRobot({
         </div>
         <div className="verifier-copy">
           <div className="kicker">
-            {piLabels ? "2e Robot · PI v1.02 · MA 8" : "2e Robot · Vérificateur MACD (12, 26, 9)"}
+            {v105Labels ? "2e Robot · Ichimoku v105 · croisements" : robotLabels ? "2e Robot · PI v1.02 · MA 8" : "2e Robot · Vérificateur MACD (12, 26, 9)"}
             {speaking && <span className="speaking-tag">🗣️ En train de parler</span>}
           </div>
-          {piLabels ? (
+          {v105Labels ? (
+            <p className="muted small">Ichimoku v105 (PEI_Ichimoku_v105) · compte 6778180 · magic 778520 · {V105_TEXT}{accountLabel ? ` · ${accountLabel}` : ""}</p>
+          ) : robotLabels ? (
             <p className="muted small">PI v1.02 (PEI_BoomCrash_Auto_v102) · lot 0,02 · TP 62 pts · pas de stop loss · M1 · entrée immédiate MA 8 (Crash : achat dès que la MA 8 atteint 0 ; Boom : vente dès que la MA 8 atteint 94 ou plus ; bougies M1 clôturées) · échelle 0-100 sur 70 bougies M1 sur Boom, 60 sur Crash{accountLabel ? ` · ${accountLabel}` : ""}</p>
           ) : (
             <p className="muted small">Rôle : confirme au 1er robot le signal MACD (pic/creux + croisement){accountLabel ? ` · ${accountLabel}` : ""}</p>
           )}
-          <span className={`verifier-pill ${verdict.tone}`} aria-live="polite">{piLabels ? "PI v1.02 · MA 8 seule" : verdict.pill}</span>
-          <p className="verifier-msg">{piLabels ? "Conditions PI v1.02 : lot 0,02 · TP 62 pts · pas de stop loss · M1 · entrée immédiate MA 8 (Crash : achat dès que la MA 8 atteint 0 ; Boom : vente dès que la MA 8 atteint 94 ou plus ; bougies M1 clôturées) · échelle 0-100 sur 70 bougies M1 sur Boom, 60 sur Crash." : verdict.message}</p>
-          {!piLabels && verdict.details.map((d) => (
+          <span className={`verifier-pill ${verdict.tone}`} aria-live="polite">{v105Labels ? "Ichimoku v105 · croisements seulement" : robotLabels ? "PI v1.02 · MA 8 seule" : verdict.pill}</span>
+          <p className="verifier-msg">{v105Labels ? `Conditions Ichimoku v105 : ${V105_TEXT}.` : robotLabels ? "Conditions PI v1.02 : lot 0,02 · TP 62 pts · pas de stop loss · M1 · entrée immédiate MA 8 (Crash : achat dès que la MA 8 atteint 0 ; Boom : vente dès que la MA 8 atteint 94 ou plus ; bougies M1 clôturées) · échelle 0-100 sur 70 bougies M1 sur Boom, 60 sur Crash." : verdict.message}</p>
+          {!robotLabels && verdict.details.map((d) => (
             <p className="small verifier-detail" key={d}>{d}</p>
           ))}
         </div>
       </div>
 
-      {!piLabels && <div className="verifier-markets" aria-label="Alignement des 4 marchés">
+      {!robotLabels && <div className="verifier-markets" aria-label="Alignement des 4 marchés">
         {report.rows.map((r) => (
-          <div className={`vm ${piLabels ? "wait" : r.aligned ? "ok" : "wait"}`} key={r.symbol} title={piLabels ? "PI v1.02 · lot 0,02 · TP 62 pts · pas de stop loss · M1 · entrée immédiate MA 8 (Crash : achat dès que la MA 8 atteint 0 ; Boom : vente dès que la MA 8 atteint 94 ou plus ; bougies M1 clôturées) · échelle 0-100 sur 70 bougies M1 sur Boom, 60 sur Crash" : r.known ? `${r.side === "VENTE" ? "Pic" : "Creux"} MACD ${fmt1(r.waveExtreme)} · seuil ${r.side === "VENTE" ? "" : "-"}${fmt1(r.threshold)}` : "Données pas encore reçues"}>
-            <strong>{piLabels ? r.symbol : `${r.aligned ? "✅" : "⏳"} ${r.symbol}`}</strong>
-            {piLabels ? (
+          <div className={`vm ${robotLabels ? "wait" : r.aligned ? "ok" : "wait"}`} key={r.symbol} title={robotLabels ? "PI v1.02 · lot 0,02 · TP 62 pts · pas de stop loss · M1 · entrée immédiate MA 8 (Crash : achat dès que la MA 8 atteint 0 ; Boom : vente dès que la MA 8 atteint 94 ou plus ; bougies M1 clôturées) · échelle 0-100 sur 70 bougies M1 sur Boom, 60 sur Crash" : r.known ? `${r.side === "VENTE" ? "Pic" : "Creux"} MACD ${fmt1(r.waveExtreme)} · seuil ${r.side === "VENTE" ? "" : "-"}${fmt1(r.threshold)}` : "Données pas encore reçues"}>
+            <strong>{robotLabels ? r.symbol : `${r.aligned ? "✅" : "⏳"} ${r.symbol}`}</strong>
+            {robotLabels ? (
               <>
                 <span>PI v1.02 · lot 0,02</span>
                 <span className="muted">TP 62 pts · pas de stop loss · M1</span>
@@ -110,7 +122,9 @@ export function VerifierRobot({
         ))}
         {report.rows.length === 0 && <p className="muted small">Aucun marché reçu pour le moment.</p>}
       </div>}
-      {piLabels ? (
+      {v105Labels ? (
+        <p className="muted small verifier-rules">Ichimoku v105 sur BOOM_100 et CRASH_100 · {V105_TEXT}.</p>
+      ) : robotLabels ? (
         <p className="muted small verifier-rules">PI v1.02 sur BOOM_100, BOOM_200, CRASH_100 et CRASH_200 · Lot 0,02 · TP 62 pts · pas de stop loss · M1 · entrée immédiate MA 8 (Crash : achat dès que la MA 8 atteint 0 ; Boom : vente dès que la MA 8 atteint 94 ou plus ; bougies M1 clôturées) · échelle 0-100 sur 70 bougies M1 sur Boom, 60 sur Crash.</p>
       ) : (
         <p className="muted small verifier-rules">Vérifications MACD (12, 26, 9) : 1) sens de la vague · 2) BOOM : pic vers le haut au-dessus du seuil (Boom 100 : 101,5 · Boom 200 : 146,1), CRASH : creux vers le bas sous le seuil (Crash 100 : -100,4 · Crash 200 : -120,0) · 3) croisement MACD/Signal (baissier pour vendre BOOM, haussier pour acheter CRASH). Lot 0,01 · TP 200 points · sans SL.</p>
@@ -129,7 +143,7 @@ export function VerifierRobot({
             </button>
           )}
         </div>
-        {(piLabels ? PI_DIALOGUE : turns).map((t, i) => (
+        {(v105Labels ? V105_DIALOGUE : robotLabels ? PI_DIALOGUE : turns).map((t, i) => (
           <div className={`duo-turn who-${t.who}${activeSpeaker === t.who ? " is-active" : ""}`} key={i}>
             <img className="duo-avatar" src={t.who === 1 ? "/avatar-trader-974.jpg" : "/robot-verificateur.jpg"} alt="" aria-hidden="true" />
             <div className="duo-bubble">

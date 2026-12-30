@@ -60,6 +60,15 @@ const LEGS_HUB = [
   { symbol: "BOOM_200", crash: false, scan: "M 224 250 Q 260 210 282 188", scanWave: "M 224 250 Q 272 196 304 168", touch: "M 224 250 Q 280 190 322 150", pull: "M 224 250 Q 242 228 250 214" },
 ];
 
+// CDC-259 : Ichimoku v105 ne trade que BOOM_100 et CRASH_100. Les 2 tentacules du haut a gauche vont vers BOOM_100,
+// les 2 du haut a droite (avant BOOM_200) vont vers CRASH_100, place en haut a droite. Les tentacules du bas sont retires.
+const LEGS_V105 = [
+  LEGS_HUB[0],
+  LEGS_HUB[1],
+  { ...LEGS_HUB[7], symbol: "CRASH_100", crash: true },
+  { ...LEGS_HUB[6], symbol: "CRASH_100", crash: true },
+];
+
 const TOUCH_POINT: Record<string, [number, number]> = {
   tl: [74, 148],
   tr: [326, 148],
@@ -126,18 +135,43 @@ function tentacleSuckers(center: string): Pt[] {
   return [0.22, 0.38, 0.54, 0.68].map((t) => quadPoint(p0, p1, p2, t));
 }
 
-// Visage de Spiderman v1 (Roland 27/12/2026) : souriant quand PI v1.02 passe un trade, serieux sinon.
+// Visage de Spiderman v1 (Roland 27/12/2026) : souriant quand le robot passe un trade, serieux sinon.
+// CDC-259 (Roland 30/12/2026) : la section suit maintenant Ichimoku v105 (magic 778520, compte 6778180) a la place de PI v1.02.
 // Affichage seulement : aucune regle, aucun reglage du robot n'est touche.
 const SMILE_AFTER_ENTRY_MS = 5 * 60 * 1000;
 
+const V105_ACCOUNT = "6778180";
+const V105_ROBOT = "ichimoku_v105";
+
+export type IchimokuV105Market = {
+  symbol?: string;
+  present?: boolean;
+  fresh?: boolean;
+  open_positions?: string;
+  green?: string;
+  red?: string;
+  derniere_action?: string;
+  heure_reunion?: string;
+  manual_pause?: string;
+};
+
+export type IchimokuV105Report = {
+  account?: string;
+  magic?: number;
+  balance?: number;
+  equity?: number;
+  markets?: Record<string, IchimokuV105Market>;
+} | null;
+
 function piTradeJustPassed(all: ChartTradesByAccount, now: number): boolean {
   if (!all) return false;
-  for (const bySym of Object.values(all)) {
-    if (!bySym) continue;
+  const bySym = all[V105_ACCOUNT];
+  if (!bySym) return false;
+  {
     for (const list of Object.values(bySym)) {
       if (!Array.isArray(list)) continue;
       for (const t of list) {
-        if (!t || t.robot !== "pi_v102") continue;
+        if (!t || t.robot !== V105_ROBOT) continue;
         if (!t.closed) return true;
         const entry = Number(t.entry_time);
         if (Number.isFinite(entry) && entry > 0 && now - entry >= -60_000 && now - entry <= SMILE_AFTER_ENTRY_MS) return true;
@@ -154,7 +188,7 @@ function SpidermanFace({ smile }: { smile: boolean }) {
       data-face={smile ? "smile" : "serious"}
       viewBox="0 0 160 140"
       role="img"
-      aria-label={smile ? "Spiderman v1 souriant : un trade PI v1.02 vient de passer" : "Spiderman v1 sérieux : aucun trade en cours"}
+      aria-label={smile ? "Spiderman v1 souriant : un trade Ichimoku v105 vient de passer" : "Spiderman v1 sérieux : aucun trade en cours"}
     >
       <defs>
         <radialGradient id="spBody" cx="34%" cy="28%" r="72%">
@@ -213,13 +247,13 @@ function verdictLabel(v: string | undefined): string {
 function latestPiTrades(all: ChartTradesByAccount): LatestTrade[] {
   const out: LatestTrade[] = [];
   if (!all) return out;
-  for (const account of ["6736239", "6096827"]) {
+  for (const account of [V105_ACCOUNT]) {
     const bySym = all[account];
     if (!bySym) continue;
     for (const [symbol, list] of Object.entries(bySym)) {
       if (!Array.isArray(list)) continue;
       for (const t of list) {
-        if (!t || t.robot !== "pi_v102") continue;
+        if (!t || t.robot !== V105_ROBOT) continue;
         out.push({ ...t, account, symbol });
       }
     }
@@ -238,9 +272,11 @@ function hms(ms: number): string {
 export function SpidermanV1({
   report,
   chartTrades,
+  ichimoku,
 }: {
   report: SpidermanReport;
   chartTrades: ChartTradesByAccount;
+  ichimoku?: IchimokuV105Report;
 }) {
   const [musicOn, setMusicOn] = useState(false);
   const [volume, setVolume] = useState(0.9);
@@ -260,7 +296,7 @@ export function SpidermanV1({
 
   const trades = useMemo(() => latestPiTrades(chartTrades), [chartTrades]);
 
-  // Sourire quand un trade PI v1.02 est ouvert, ou ouvert il y a moins de 5 minutes ; serieux sinon.
+  // Sourire quand un trade Ichimoku v105 est ouvert, ou ouvert il y a moins de 5 minutes ; serieux sinon.
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [faceOverride, setFaceOverride] = useState<"smile" | "serious" | null>(null);
   useEffect(() => {
@@ -311,33 +347,32 @@ export function SpidermanV1({
 
   const MARKETS_HUB = [
     { symbol: "BOOM_100", corner: "tl", crash: false },
-    { symbol: "BOOM_200", corner: "tr", crash: false },
-    { symbol: "CRASH_100", corner: "bl", crash: true },
-    { symbol: "CRASH_200", corner: "br", crash: true },
+    { symbol: "CRASH_100", corner: "tr", crash: true },
   ] as const;
+  void report;
 
   function marketState(symbol: string): "valide" | "bloque" | "scan" {
-    let blocked = false;
-    for (const acc of [a673, a609]) {
-      const m = acc?.markets?.find((x) => x.symbol === symbol);
-      const v = (m?.spiderman_verdict || "").toLowerCase();
-      const dec = (acc?.decisions?.[symbol] || "").toUpperCase();
-      const acct = acc?.account || "";
-      const open = (chartTrades?.[acct]?.[symbol] || []).some((t) => t && t.robot === "pi_v102" && !t.closed);
-      if (v === "valide" || dec.startsWith("ORDRE") || open) return "valide";
-      if (v === "bloque") blocked = true;
-    }
-    return blocked ? "bloque" : "scan";
+    const list = chartTrades?.[V105_ACCOUNT]?.[symbol] || [];
+    const open = list.some((t) => t && t.robot === V105_ROBOT && !t.closed) || Number(ichimoku?.markets?.[symbol]?.open_positions ?? 0) > 0;
+    const recent = list.some((t) => {
+      if (!t || t.robot !== V105_ROBOT) return false;
+      const entry = Number(t.entry_time);
+      return Number.isFinite(entry) && entry > 0 && nowMs - entry >= -60_000 && nowMs - entry <= SMILE_AFTER_ENTRY_MS;
+    });
+    return open || recent ? "valide" : "scan";
   }
 
   return (
     <section className={`spiderman-hub mode-${mode}`} aria-label="Spiderman v1">
       <div className="spiderman-head">
         <div>
-          <div className="kicker">PI v1.02</div>
+          <div className="kicker">Ichimoku v105</div>
           <h2>Spiderman v1</h2>
           <p className="small muted">
-            Spiderman v1 ne valide plus les entrées de PI v1.02 (Roland 29/12 22:39) : entrée immédiate MA 8, Crash achat dès que la MA 8 atteint 0, Boom vente dès que la MA 8 atteint 94 ou plus.
+            Ichimoku v105 tourne sur le compte 6778180 (compte de 10, Headway-Demo EUR), magic 778520, avec Ichimoku (30, 2, 40). La ligne rouge est la Tenkan, la ligne verte est la Chikou (le prix de clôture). Aucun niveau : seulement les croisements, sur une bougie M1 clôturée. Boom 100 vend dès que la rouge passe au-dessus de la verte. Crash 100 achète dès que la verte passe au-dessus de la rouge. Chaque signal ouvre 5 positions de 0,01 lot, TP 62 points, sans stop loss. Pas de nouveau signal sur un marché tant qu&apos;une de ses positions est ouverte.
+          </p>
+          <p className="small muted">
+            Spiderman v1 suit Ichimoku v105 : il sourit, avec les joues roses, quand le robot a un trade ouvert ou vient d&apos;en prendre un (moins de 5 minutes). Sinon il reste sérieux.
           </p>
         </div>
         <div className="spiderman-music">
@@ -380,7 +415,7 @@ export function SpidermanV1({
               <stop offset="100%" stopColor="#020617" stopOpacity="0" />
             </linearGradient>
           </defs>
-          {LEGS_HUB.map((leg, i) => {
+          {LEGS_V105.map((leg, i) => {
             const state = marketState(leg.symbol);
             const dur = (0.82 + (i % 4) * 0.12).toFixed(2) + "s";
             const begin = (-i * 0.11).toFixed(2) + "s";
@@ -436,9 +471,9 @@ export function SpidermanV1({
             return (
               <article key={m.symbol} className={"spiderman-market " + state}>
                 <strong>{m.symbol}</strong>
-                <span>PI v1.02 · lot 0,02</span>
-                <span className="muted">TP 62 pts · pas de stop loss · M1</span>
-                <span className="spiderman-market-state">{state === "valide" ? "Spiderman v1 touche : analyse validée" : state === "bloque" ? "Spiderman v1 : bloqué" : "Récepteurs en analyse"}</span>
+                <span>Ichimoku v105 · 5 × 0,01 lot</span>
+                <span className="muted">{m.crash ? "Achat quand la verte croise au-dessus de la rouge" : "Vente quand la rouge croise au-dessus de la verte"} · TP 62 pts · pas de stop loss · M1</span>
+                <span className="spiderman-market-state">{state === "valide" ? "Trade Ichimoku v105 en cours ou tout juste pris" : "En attente d'un croisement"}</span>
               </article>
             );
           })}
@@ -450,9 +485,9 @@ export function SpidermanV1({
             return (
               <article key={m.symbol} className={"spiderman-market " + state}>
                 <strong>{m.symbol}</strong>
-                <span>PI v1.02 · lot 0,02</span>
-                <span className="muted">TP 62 pts · pas de stop loss · M1</span>
-                <span className="spiderman-market-state">{state === "valide" ? "Spiderman v1 touche : analyse validée" : state === "bloque" ? "Spiderman v1 : bloqué" : "Récepteurs en analyse"}</span>
+                <span>Ichimoku v105 · 5 × 0,01 lot</span>
+                <span className="muted">{m.crash ? "Achat quand la verte croise au-dessus de la rouge" : "Vente quand la rouge croise au-dessus de la verte"} · TP 62 pts · pas de stop loss · M1</span>
+                <span className="spiderman-market-state">{state === "valide" ? "Trade Ichimoku v105 en cours ou tout juste pris" : "En attente d'un croisement"}</span>
               </article>
             );
           })}
@@ -462,48 +497,36 @@ export function SpidermanV1({
       <div className="spiderman-live">
         <p>
           <strong>État :</strong>{" "}
-          {paused ? "en pause manuelle" : activeSignal ? "validation récente" : "en surveillance · trading 24h/24"}
+          {smile ? "Ichimoku v105 a un trade ouvert ou vient d'en prendre un" : "en surveillance des croisements · trading 24h/24"}
         </p>
-        {[a673, a609].map((acc, idx) => {
-          const id = idx === 0 ? "6736239" : "6096827";
-          if (!acc) {
-            return (
-              <p key={id} className="small muted">
-                Compte {id} : relevé Spiderman v1 pas encore reçu.
-              </p>
-            );
-          }
-          return (
-            <div key={id} className="spiderman-account">
-              <p>
-                <strong>Compte {id}</strong> · lot {acc.lot ?? "—"} · verdict {verdictLabel(acc.spiderman_verdict)}
-                {acc.spiderman_symbol && acc.spiderman_symbol !== "-" ? ` · ${acc.spiderman_symbol}` : ""}
-                {acc.spiderman_time && acc.spiderman_time !== "-" ? ` · ${acc.spiderman_time}` : ""}
-                {acc.fresh === false ? " · relevé ancien" : ""}
-              </p>
-              <p className="small">{acc.spiderman_reason ? acc.spiderman_reason : "Pas encore de signal MA 8 depuis le chargement de Spiderman v1."}</p>
-              <ul className="spiderman-syms">
-                {(acc.markets ?? []).map((m) => (
-                  <li key={`${id}-${m.symbol}`}>
-                    {m.symbol} : {verdictLabel(m.spiderman_verdict)}
-                    {m.spiderman_reason && m.spiderman_reason !== "-" ? ` — ${m.spiderman_reason}` : ""}
-                    {acc.decisions?.[m.symbol ?? ""] ? ` · décision ${acc.decisions[m.symbol ?? ""]}` : ""}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          );
-        })}
+        <div className="spiderman-account">
+          <p>
+            <strong>Compte 6778180</strong> · Ichimoku v105 · magic 778520 · 5 × 0,01 lot · TP 62 pts · sans stop loss
+          </p>
+          <ul className="spiderman-syms">
+            {(["BOOM_100", "CRASH_100"] as const).map((sym) => {
+              const m = ichimoku?.markets?.[sym];
+              if (!m || !m.present) return <li key={sym}>{sym} : relevé Ichimoku v105 pas encore reçu.</li>;
+              return (
+                <li key={sym}>
+                  {sym} : {sym === "BOOM_100" ? "vente" : "achat"} · verte {m.green ?? "—"} · rouge {m.red ?? "—"} · positions ouvertes {m.open_positions ?? "0"}
+                  {m.derniere_action ? " · " + m.derniere_action : ""}
+                  {m.fresh === false ? " · relevé ancien" : ""}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
         <div>
-          <strong>Derniers trades PI v1.02</strong>
+          <strong>Derniers trades Ichimoku v105</strong>
           {trades.length === 0 ? (
-            <p className="small muted">Aucun trade PI v1.02 publié pour l&apos;instant.</p>
+            <p className="small muted">Aucun trade Ichimoku v105 publié pour l&apos;instant.</p>
           ) : (
             <ul className="spiderman-syms">
               {trades.map((t) => (
-                <li key={`${t.account}-${t.ticket}-${t.entry_time}`}>
+                <li key={t.account + "-" + t.ticket + "-" + t.entry_time}>
                   {t.account} · {t.symbol} · {t.side === "sell" ? "vente" : "achat"} {t.lot} lot · entrée {t.entry_time_reu || hms(Number(t.entry_time))}
-                  {t.closed ? ` · fermé ${t.close_time_reu || hms(Number(t.close_time))}` : " · encore ouvert"}
+                  {t.closed ? " · fermé " + (t.close_time_reu || hms(Number(t.close_time))) : " · encore ouvert"}
                 </li>
               ))}
             </ul>

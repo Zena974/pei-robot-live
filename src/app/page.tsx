@@ -16,7 +16,10 @@ import { tradesFor, type ChartTradesByAccount } from "@/components/TradeDots";
 import { VerifierRobot } from "@/components/VerifierRobot";
 import { R1_MARK, R2_MARK, splitBySpeaker, stripAdxMentions, stripSpeakerMarks } from "@/lib/alignment";
 import { RobotMascot, type AvatarMode, type RobotMood } from "@/components/RobotMascot";
-import { SpidermanV1, type SpidermanReport } from "@/components/SpidermanV1";
+import { SpidermanV1, type SpidermanReport, type IchimokuV105Report } from "@/components/SpidermanV1";
+// CDC-259 : l'ancien Spiderman de PI v1.02 reste sur la vue du compte 6736239.
+import { SpidermanPi } from "@/components/SpidermanPi";
+import { IchimokuV105Chart } from "@/components/IchimokuV105Chart";
 import {
   buildAllAccountsBriefing,
   buildAllAccountsShortUpdate,
@@ -39,6 +42,13 @@ const ALL = "tous";
 // sans modifier la telemetrie ni les robots. Les autres comptes gardent leurs libelles.
 const PI_ACCOUNT = "6736239";
 const PI_NAME = "PI v1.02";
+// CDC-259 (Roland 30/12/2026) : la page d'accueil montre maintenant Ichimoku v105 (magic 778520) sur le compte 6778180,
+// a la place de PI v1.02. Affichage seulement : aucun robot n'est touche. Le compte 6736239 garde PI v1.02.
+const V105_ACCOUNT = "6778180";
+const V105_NAME = "Ichimoku v105";
+const V105_MARKETS = ["BOOM_100", "CRASH_100"];
+const V105_CONDITIONS = "Ichimoku (30, 2, 40) · seulement les croisements · Boom 100 vend dès que la rouge passe au-dessus de la verte · Crash 100 achète dès que la verte passe au-dessus de la rouge · 5 positions de 0,01 lot · TP 62 pts · pas de stop loss · M1";
+
 const PI_CONDITIONS = "lot 0,02 · TP 62 pts · pas de stop loss · M1 · entrée immédiate MA 8 (Crash : achat dès que la MA 8 atteint 0 ; Boom : vente dès que la MA 8 atteint 94 ou plus ; bougies M1 clôturées) · échelle 0-100 sur 70 bougies M1 sur Boom, 60 sur Crash · sans Spiderman v1";
 
 type PodcastPhase = "off" | "speaking" | "waiting";
@@ -149,12 +159,19 @@ function robotMood(account: AccountBundle | null, lang: SpeechLang): { mood: Rob
 export default function HomePage() {
   const [data, setData] = useState<TelemetryResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [selected, setSelected] = useState<string>("6736239");
+  const [selected, setSelected] = useState<string>(V105_ACCOUNT);
   // CDC-191 : bougies M1 publiees pour l'affichage (/api/spikes, m1_bars), pour le graphique de prix des cartes du compte 6736239
   const [m1Bars, setM1Bars] = useState<Record<string, [number, number, number, number, number][]>>({});
   // CDC-218 : trades par compte et par marche, pour les points d'entree et de fermeture
   const [chartTrades, setChartTrades] = useState<ChartTradesByAccount>(null);
   const [spiderman, setSpiderman] = useState<SpidermanReport>(null);
+  // CDC-259 : statut Ichimoku v105 (compte 6778180) publie par le pont
+  const [ichimoku, setIchimoku] = useState<IchimokuV105Report>(null);
+  // CDC-259 : ?compte=6736239 ouvre directement la vue d'un compte (affichage seulement)
+  useEffect(() => {
+    const wanted = new URLSearchParams(window.location.search).get("compte");
+    if (wanted && /^\d+$/.test(wanted)) setSelected(wanted);
+  }, []);
   useEffect(() => {
     let stop = false;
     const load = async () => {
@@ -163,7 +180,7 @@ export default function HomePage() {
         if (!res.ok) return;
         const payload = (await res.json()) as {
           m1_bars?: Record<string, [number, number, number, number, number][]> | null;
-          spike_counters?: { chart_trades?: ChartTradesByAccount; spiderman_v1?: SpidermanReport } | null;
+          spike_counters?: { chart_trades?: ChartTradesByAccount; spiderman_v1?: SpidermanReport; ichimoku_v105?: IchimokuV105Report } | null;
         };
         if (!stop && payload.m1_bars) setM1Bars(payload.m1_bars);
         // CDC-218 : trades PI v1.02 reconstruits par le pont (points entree / fermeture)
@@ -171,6 +188,8 @@ export default function HomePage() {
         if (!stop && ct && typeof ct === "object") setChartTrades(ct);
         const sp = payload.spike_counters?.spiderman_v1;
         if (!stop && sp && typeof sp === "object") setSpiderman(sp);
+        const ic = payload.spike_counters?.ichimoku_v105;
+        if (!stop && ic && typeof ic === "object") setIchimoku(ic);
       } catch {
         // affichage seulement : on garde les dernieres bougies recues
       }
@@ -204,7 +223,7 @@ export default function HomePage() {
   const voiceOnRef = useRef(false);
   const langRef = useRef<SpeechLang>("rcf");
   const dataRef = useRef<TelemetryResponse | null>(null);
-  const selectedRef = useRef<string>("6736239");
+  const selectedRef = useRef<string>(V105_ACCOUNT);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const podcastRef = useRef(false);
   const radioModeRef = useRef<"full" | "short">("short");
@@ -230,7 +249,7 @@ export default function HomePage() {
 
   // Titre de l'onglet : PI v1.02 quand le compte 6736239 est affiche (affichage seulement).
   useEffect(() => {
-    document.title = selected === PI_ACCOUNT ? "PI v1.02 — Agent & Robot Live" : "PEI Cassure M5 — Agent & Robot Live";
+    document.title = selected === V105_ACCOUNT ? "Ichimoku v105 — Agent & Robot Live" : selected === PI_ACCOUNT ? "PI v1.02 — Agent & Robot Live" : "PEI Cassure M5 — Agent & Robot Live";
   }, [selected]);
 
   useEffect(() => {
@@ -296,12 +315,22 @@ export default function HomePage() {
   const stale = current ? isStale(current.live.updatedAt) : isStale(data?.updatedAt);
   const live = current?.live.account;
 
+  // CDC-259 : tickets des trades Ichimoku v105 du compte 6778180 (reconnus par le pont)
+  const v105Tickets = useMemo(() => {
+    const set = new Set<string>();
+    const bySym = chartTrades?.[V105_ACCOUNT];
+    if (bySym) for (const list of Object.values(bySym)) for (const t of list ?? []) if (t && t.robot === "ichimoku_v105") set.add(String(t.ticket));
+    return set;
+  }, [chartTrades]);
+  const isV105 = selected === V105_ACCOUNT;
+
   const trades = useMemo(() => {
-    const source = selected === ALL ? accounts.flatMap((a) => a.trades.map((t) => ({ ...t, accountId: a.meta.id }))) : (current?.trades ?? []).map((t) => ({ ...t, accountId: current?.meta.id ?? "" }));
+    let source = selected === ALL ? accounts.flatMap((a) => a.trades.map((t) => ({ ...t, accountId: a.meta.id }))) : (current?.trades ?? []).map((t) => ({ ...t, accountId: current?.meta.id ?? "" }));
+    if (selected === V105_ACCOUNT) source = source.filter((t) => v105Tickets.has(String(t.ticket)) && V105_MARKETS.includes(t.market));
     return source
       .filter((t) => marketFilter === "Tous" || t.market === marketFilter)
       .sort((a, b) => b.time.localeCompare(a.time));
-  }, [accounts, current, marketFilter, selected]);
+  }, [accounts, current, marketFilter, selected, v105Tickets]);
 
   const voiceLines = selected === ALL ? accounts.flatMap((a) => a.voice) : current?.voice ?? [];
   const lastVoice = [...voiceLines].sort((a, b) => a.at.localeCompare(b.at)).at(-1);
@@ -784,10 +813,10 @@ export default function HomePage() {
       <header className="topbar">
         <div className="brandrow">
           <div>
-            <div className="kicker">{selected === PI_ACCOUNT ? PI_NAME : "PEI Cassure M5"}</div>
+            <div className="kicker">{selected === V105_ACCOUNT ? V105_NAME : selected === PI_ACCOUNT ? PI_NAME : "PEI Cassure M5"}</div>
             <h1>Agent &amp; Robot Live</h1>
             <p className="muted small">Suivi Roland · heure de La Réunion (UTC+4)</p>
-            <p className="muted small" data-build={APP_BUILD}>{selected === PI_ACCOUNT ? "PI v1.02 · lot 0,02 · TP 62 pts · pas de stop loss · M1 · entrée immédiate MA 8 (Crash : achat dès que la MA 8 atteint 0 ; Boom : vente dès que la MA 8 atteint 94 ou plus ; bougies M1 clôturées) · échelle 0-100 sur 70 bougies M1 sur Boom, 60 sur Crash · sans Spiderman v1" : APP_BUILD}</p>
+            <p className="muted small" data-build={APP_BUILD}>{selected === V105_ACCOUNT ? `${V105_NAME} · compte 6778180 · ${V105_CONDITIONS}` : selected === PI_ACCOUNT ? "PI v1.02 · lot 0,02 · TP 62 pts · pas de stop loss · M1 · entrée immédiate MA 8 (Crash : achat dès que la MA 8 atteint 0 ; Boom : vente dès que la MA 8 atteint 94 ou plus ; bougies M1 clôturées) · échelle 0-100 sur 70 bougies M1 sur Boom, 60 sur Crash · sans Spiderman v1" : APP_BUILD}</p>
           </div>
           <div className="live" aria-live="polite">
             <span className={stale ? "dot stale" : "dot"} />
@@ -810,7 +839,7 @@ export default function HomePage() {
             <div className="badges">
               <span className={live.connected ? "badge ok" : "badge bad"}>{live.connected ? "Connecté" : "Déconnecté"}</span>
               <span className={live.autoTrading ? "badge ok" : "badge warn"}>{live.autoTrading ? "AutoTrading ON" : "AutoTrading OFF"}</span>
-              <span className="badge">Magic {selected === PI_ACCOUNT ? 777562 : live.magic}</span>
+              <span className="badge">Magic {selected === V105_ACCOUNT ? 778520 : selected === PI_ACCOUNT ? 777562 : live.magic}</span>
               <span className="badge">Dernier relevé {formatReunion(current.live.updatedAt)}</span>
             </div>
           </>
@@ -829,12 +858,12 @@ export default function HomePage() {
         )}
 
         <nav className="viewnav" aria-label="Vues">
-          <a className="chip active" href="/">{selected === PI_ACCOUNT ? PI_NAME : "Robot MACD"}</a>
+          <a className="chip active" href="/">{selected === V105_ACCOUNT ? V105_NAME : selected === PI_ACCOUNT ? PI_NAME : "Robot MACD"}</a>
           <a className="chip" href="/spikes">Compteur Spikes</a>
         </nav>
 
         {/* CDC-195 : boutons PAUSE / PLAY du PI seulement (jamais Cassure M5), affiches sur la vue d'un compte, pas sur Tous les comptes ni sur /spikes */}
-        {selected !== ALL && <PausePlayControl robot="pi" />}
+        {selected !== ALL && selected !== V105_ACCOUNT && <PausePlayControl robot="pi" />}
 
         <div className="actions">
           <button className="btn primary" onClick={() => refresh(true)}>Actualiser maintenant</button>
@@ -843,8 +872,11 @@ export default function HomePage() {
         {error && <p className="erreur">{error}</p>}
       </header>
 
+      {selected === V105_ACCOUNT && (
+        <SpidermanV1 report={spiderman} chartTrades={chartTrades} ichimoku={ichimoku} />
+      )}
       {(selected === ALL || selected === PI_ACCOUNT || selected === "6096827") && (
-        <SpidermanV1 report={spiderman} chartTrades={chartTrades} />
+        <SpidermanPi report={spiderman} chartTrades={chartTrades} />
       )}
 
       <section className="account-switch">
@@ -879,6 +911,7 @@ export default function HomePage() {
           activeSpeaker={speaking ? activeSpeaker : null}
           accountLabel={duoAccount ? `Compte ${duoAccount.meta.login}` : undefined}
           piLabels={(duoAccount?.meta.id ?? "") === PI_ACCOUNT}
+          v105Labels={selected === V105_ACCOUNT}
           onPlayDialogue={playDialogue}
           dialoguePlaying={dialoguePlaying}
         />
@@ -961,14 +994,19 @@ export default function HomePage() {
         <div className="grid-2">
           <AgentPanel account={current} lang={lang} note={note} setNote={setNote} onSubmit={submitNote} busy={busy} />
           <section className="panel">
-            <h2>{current.meta.id === PI_ACCOUNT ? `${PI_NAME} — les 4 marchés M1` : "Robot — les 4 marchés M5"}</h2>
-            {current.meta.id === PI_ACCOUNT ? (
+            <h2>{current.meta.id === V105_ACCOUNT ? `${V105_NAME} — Boom 100 et Crash 100 en M1` : current.meta.id === PI_ACCOUNT ? `${PI_NAME} — les 4 marchés M1` : "Robot — les 4 marchés M5"}</h2>
+            {current.meta.id === V105_ACCOUNT ? (
+              <p className="muted small">{V105_NAME} (PEI_Ichimoku_v105) · compte 6778180 · Magic 778520 · {V105_CONDITIONS}</p>
+            ) : current.meta.id === PI_ACCOUNT ? (
               <p className="muted small">{PI_NAME} (PEI_BoomCrash_Auto_v102) · Magic 777562 · {PI_CONDITIONS}</p>
             ) : (
               <p className="muted small">{current.meta.strategy} · Magic 778100 · spread maximum 40 pts</p>
             )}
             <div className="markets">
-              {(current.live.markets.length ? current.live.markets : []).map((market) => {
+              {(current.live.markets.length ? current.live.markets : []).filter((market) => current.meta.id !== V105_ACCOUNT || V105_MARKETS.includes(market.symbol)).map((market) => {
+                const v105 = current.meta.id === V105_ACCOUNT;
+                const v105m = ichimoku?.markets?.[market.symbol];
+                const v105Open = (chartTrades?.[V105_ACCOUNT]?.[market.symbol] ?? []).filter((t) => t && t.robot === "ichimoku_v105" && !t.closed).length;
                 const status = marketStatus(market);
                 const gap = breakoutGap(market);
                 const spreadRatio = Math.min(100, (market.spread / market.spreadMax) * 100);
@@ -979,7 +1017,9 @@ export default function HomePage() {
                       <strong>{market.symbol}</strong>
                       <span className={market.direction === "VENTE seule" ? "dir-sell" : "dir-buy"}>{market.direction}</span>
                     </header>
-                    {current.meta.id === PI_ACCOUNT ? (
+                    {v105 ? (
+                      <p className="small muted">{market.symbol === "BOOM_100" ? "Vente quand la rouge croise au-dessus de la verte" : "Achat quand la verte croise au-dessus de la rouge"} · 5 × 0,01 lot · TP 62 pts · pas de stop loss · M1</p>
+                    ) : current.meta.id === PI_ACCOUNT ? (
                       <p className="small muted">TP 62 pts · pas de stop loss · lot 0,02 · M1 · entrée immédiate MA 8 (Crash : achat dès que la MA 8 atteint 0 ; Boom : vente dès que la MA 8 atteint 94 ou plus ; bougies M1 clôturées) · échelle 0-100 sur 70 bougies M1 sur Boom, 60 sur Crash · sans Spiderman v1</p>
                     ) : (
                       <p className="small muted">
@@ -994,17 +1034,24 @@ export default function HomePage() {
                     <div className={market.spread > market.spreadMax ? "spreadbar hot" : "spreadbar"} aria-label={`Spread ${market.spread} sur ${market.spreadMax}`}>
                       <i style={{ width: `${spreadRatio}%` }} />
                     </div>
-                    {current.meta.id !== PI_ACCOUNT && (
+                    {!v105 && current.meta.id !== PI_ACCOUNT && (
                       <p className="small">
                         Cassure : dernier close M5 {formatPrice(market.close1)} · niveau {formatPrice(market.niveau)} · écart {formatPoints(gap)} pts
                       </p>
                     )}
-                    {current.meta.id !== PI_ACCOUNT && (
+                    {!v105 && current.meta.id !== PI_ACCOUNT && (
                     <div className="gapbar" aria-label="Proximité de la cassure">
                       <i style={{ width: `${market.positions > 0 || gap < 0 ? 100 : proximity}%` }} />
                     </div>
                     )}
-                    {current.meta.id === PI_ACCOUNT ? (
+                    {v105 ? (
+                      <div className="badges">
+                        <span className={v105Open > 0 ? "badge ok" : "badge"}>{v105Open > 0 ? `${v105Open} position${v105Open > 1 ? "s" : ""} Ichimoku v105 ouverte${v105Open > 1 ? "s" : ""}` : "Aucune position Ichimoku v105 ouverte"}</span>
+                        <span className="badge">{V105_NAME}</span>
+                        {v105m?.present && <span className="badge">Verte {v105m.green ?? "—"} · rouge {v105m.red ?? "—"}</span>}
+                        {v105m?.present && v105m.fresh === false && <span className="badge warn">Relevé ancien</span>}
+                      </div>
+                    ) : current.meta.id === PI_ACCOUNT ? (
                       <div className="badges">
                         <span className={market.positions > 0 ? "badge ok" : "badge"}>{market.positions > 0 ? "Position ouverte" : "Aucune position ouverte"}</span>
                         <span className="badge">{PI_NAME}</span>
@@ -1015,11 +1062,18 @@ export default function HomePage() {
                         {approachingBreakout(market) && <span className="badge warn">Approche de la cassure</span>}
                       </div>
                     )}
-                    <p className="small">Dernière action : {market.derniereAction}</p>
+                    {v105 ? (
+                      <p className="small">Dernière action : {v105m?.present ? (v105m.derniere_action ?? "—") + (v105m.heure_reunion ? ` (relevé ${v105m.heure_reunion.slice(11, 16)})` : "") : "relevé Ichimoku v105 pas encore reçu"}</p>
+                    ) : (
+                      <p className="small">Dernière action : {market.derniereAction}</p>
+                    )}
+                    {v105 && (
+                      <IchimokuV105Chart sym={market.symbol} bars={m1Bars[market.symbol]} trades={tradesFor(chartTrades, V105_ACCOUNT, market.symbol, "ichimoku_v105")} />
+                    )}
                     {current.meta.id === PI_ACCOUNT && (
                       <M1PriceMa8Chart sym={market.symbol} bars={m1Bars[market.symbol]} trades={tradesFor(chartTrades, PI_ACCOUNT, market.symbol, "pi_v102")} />
                     )}
-                    {(market.indicatorSeries?.length ?? 0) > 1 && <MacdAdxChart market={market} ma8Bars={current.meta.id === PI_ACCOUNT ? m1Bars[market.symbol] : undefined} />}
+                    {!v105 && (market.indicatorSeries?.length ?? 0) > 1 && <MacdAdxChart market={market} ma8Bars={current.meta.id === PI_ACCOUNT ? m1Bars[market.symbol] : undefined} />}
                   </article>
                 );
               })}
@@ -1030,18 +1084,23 @@ export default function HomePage() {
       )}
 
       <section className="panel">
-        <h2>Ordres et trades du robot</h2>
+        <h2>{isV105 ? "Ordres et trades Ichimoku v105" : "Ordres et trades du robot"}</h2>
+        {isV105 && <p className="muted small">Seulement les trades Ichimoku v105 du compte 6778180, sur Boom 100 et Crash 100.</p>}
+        {!isV105 && (
         <TradeExplanations
           accounts={selected === ALL ? accounts : current ? [current] : []}
           marketFilter={marketFilter}
         />
+        )}
+        {!isV105 && (
         <LiveMiniChart
           markets={(selected === ALL ? accounts.find((a) => a.meta.id === "6736239") ?? accounts[0] : current)?.live.markets ?? []}
           trades={(selected === ALL ? accounts.find((a) => a.meta.id === "6736239") ?? accounts[0] : current)?.trades ?? []}
           piLabels={((selected === ALL ? accounts.find((a) => a.meta.id === "6736239") ?? accounts[0] : current)?.meta.id ?? "") === PI_ACCOUNT}
         />
+        )}
         <div className="chips">
-          {["Tous", ...MARKETS].map((market) => (
+          {["Tous", ...(isV105 ? V105_MARKETS : MARKETS)].map((market) => (
             <button key={market} className={marketFilter === market ? "chip active" : "chip"} onClick={() => setMarketFilter(market)}>
               {market}
             </button>
@@ -1228,7 +1287,7 @@ function AgentPanel({
   return (
     <section className="panel">
       <h2>Chef de cabinet — Patron des lots &amp; décisions</h2>
-      <p className="muted small">{account.meta.id === PI_ACCOUNT ? "Le petit robot ci-dessus suit les 4 marchés M1 et commente à voix haute." : "Le petit robot ci-dessus suit les 4 marchés M5 et commente à voix haute."}</p>
+      <p className="muted small">{account.meta.id === V105_ACCOUNT ? "Le petit robot ci-dessus suit Boom 100 et Crash 100 en M1 et commente à voix haute." : account.meta.id === PI_ACCOUNT ? "Le petit robot ci-dessus suit les 4 marchés M1 et commente à voix haute." : "Le petit robot ci-dessus suit les 4 marchés M5 et commente à voix haute."}</p>
       <div className="badges">
         <span className="badge ok">
           {account.meta.autonomous
@@ -1238,7 +1297,12 @@ function AgentPanel({
         <span className="badge">{account.meta.status}</span>
       </div>
       <div className="rules">
-        {account.meta.id === PI_ACCOUNT ? (
+        {account.meta.id === V105_ACCOUNT ? (
+          <>
+            <p><strong>Robot actif.</strong> {V105_NAME} (PEI_Ichimoku_v105, magic 778520) sur le compte 6778180, sur BOOM_100 et CRASH_100, en M1. Il prend seulement les croisements Ichimoku (30, 2, 40) : Boom 100 vend dès que la rouge passe au-dessus de la verte, Crash 100 achète dès que la verte passe au-dessus de la rouge.</p>
+            <p><strong>Conditions.</strong> 5 positions de 0,01 lot par signal · TP 62 pts · pas de stop loss · pas de nouveau signal tant qu&apos;une position est ouverte sur le marché.</p>
+          </>
+        ) : account.meta.id === PI_ACCOUNT ? (
           <>
             <p><strong>Robot actif.</strong> {PI_NAME} (PEI_BoomCrash_Auto_v102) sur BOOM_100, BOOM_200, CRASH_100 et CRASH_200. Unité de temps M1. Signal entrée immédiate MA 8 (Crash : achat dès que la MA 8 atteint 0 ; Boom : vente dès que la MA 8 atteint 94 ou plus ; bougies M1 clôturées) · échelle 0-100 sur 70 bougies M1 sur Boom, 60 sur Crash · sans Spiderman v1, trading actif 24h/24 (pause quotidienne 09h00–14h00 retirée).</p>
             <p><strong>Conditions.</strong> Lot 0,02 · TP 62 pts · pas de stop loss · M1 · entrée immédiate MA 8 (Crash : achat dès que la MA 8 atteint 0 ; Boom : vente dès que la MA 8 atteint 94 ou plus ; bougies M1 clôturées) · échelle 0-100 sur 70 bougies M1 sur Boom, 60 sur Crash · sans Spiderman v1.</p>
