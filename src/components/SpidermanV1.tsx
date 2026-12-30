@@ -369,7 +369,7 @@ export function SpidermanV1({
           <div className="kicker">Ichimoku v105</div>
           <h2>Spiderman v1</h2>
           <p className="small muted">
-            Ichimoku v105 tourne sur le compte 6778180 (compte de 10, Headway-Demo EUR), magic 778520, avec Ichimoku (30, 2, 40). La ligne rouge est la Tenkan, la ligne verte est la Chikou (le prix de clôture). Aucun niveau : seulement les croisements, sur une bougie M1 clôturée. Boom 100 vend dès que la rouge passe au-dessus de la verte. Crash 100 achète dès que la verte passe au-dessus de la rouge. Chaque signal ouvre 5 positions de 0,01 lot, TP 62 points, sans stop loss. Pas de nouveau signal sur un marché tant qu&apos;une de ses positions est ouverte.
+            Ichimoku v105 tourne sur le compte 6778180 (compte de 10, Headway-Demo EUR), magic 778520, avec Ichimoku (30, 2, 40). La ligne rouge est la Tenkan, la ligne verte est la Chikou (le prix de clôture). Aucun niveau : seulement les croisements, sur une bougie M1 clôturée. Boom 100 vend dès que la rouge passe au-dessus de la verte. Crash 100 achète dès que la verte passe au-dessus de la rouge. Chaque signal ouvre 1 position de 0,01 lot, TP 62 points, sans stop loss. Pas de nouveau signal sur un marché tant qu&apos;une de ses positions est ouverte.
           </p>
           <p className="small muted">
             Spiderman v1 suit Ichimoku v105 : il sourit, avec les joues roses, quand le robot a un trade ouvert ou vient d&apos;en prendre un (moins de 5 minutes). Sinon il reste sérieux.
@@ -471,7 +471,7 @@ export function SpidermanV1({
             return (
               <article key={m.symbol} className={"spiderman-market " + state}>
                 <strong>{m.symbol}</strong>
-                <span>Ichimoku v105 · 5 × 0,01 lot</span>
+                <span>Ichimoku v105 · 1 × 0,01 lot</span>
                 <span className="muted">{m.crash ? "Achat quand la verte croise au-dessus de la rouge" : "Vente quand la rouge croise au-dessus de la verte"} · TP 62 pts · pas de stop loss · M1</span>
                 <span className="spiderman-market-state">{state === "valide" ? "Trade Ichimoku v105 en cours ou tout juste pris" : "En attente d'un croisement"}</span>
               </article>
@@ -485,7 +485,7 @@ export function SpidermanV1({
             return (
               <article key={m.symbol} className={"spiderman-market " + state}>
                 <strong>{m.symbol}</strong>
-                <span>Ichimoku v105 · 5 × 0,01 lot</span>
+                <span>Ichimoku v105 · 1 × 0,01 lot</span>
                 <span className="muted">{m.crash ? "Achat quand la verte croise au-dessus de la rouge" : "Vente quand la rouge croise au-dessus de la verte"} · TP 62 pts · pas de stop loss · M1</span>
                 <span className="spiderman-market-state">{state === "valide" ? "Trade Ichimoku v105 en cours ou tout juste pris" : "En attente d'un croisement"}</span>
               </article>
@@ -501,7 +501,7 @@ export function SpidermanV1({
         </p>
         <div className="spiderman-account">
           <p>
-            <strong>Compte 6778180</strong> · Ichimoku v105 · magic 778520 · 5 × 0,01 lot · TP 62 pts · sans stop loss
+            <strong>Compte 6778180</strong> · Ichimoku v105 · magic 778520 · 1 × 0,01 lot · TP 62 pts · sans stop loss
           </p>
           <ul className="spiderman-syms">
             {(["BOOM_100", "CRASH_100"] as const).map((sym) => {

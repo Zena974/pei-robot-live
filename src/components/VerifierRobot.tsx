@@ -13,10 +13,10 @@ const PI_DIALOGUE: { who: 1 | 2; text: string }[] = [
 
 // CDC-259 (Roland 30/12/2026) : sur la vue du compte 6778180, le 2e robot parle d'Ichimoku v105 (affichage seulement).
 const V105_DIALOGUE: { who: 1 | 2; text: string }[] = [
-  { who: 1, text: "Ichimoku v105 sur Boom 100 et Crash 100 en M1 : 5 positions de 0,01 lot, TP 62 pts, pas de stop loss." },
+  { who: 1, text: "Ichimoku v105 sur Boom 100 et Crash 100 en M1 : 1 position de 0,01 lot, TP 62 pts, pas de stop loss." },
   { who: 2, text: "Ichimoku v105 · seulement les croisements : Boom 100 vend dès que la rouge passe au-dessus de la verte, Crash 100 achète dès que la verte passe au-dessus de la rouge." },
 ];
-const V105_TEXT = "Ichimoku (30, 2, 40) · seulement les croisements · Boom 100 vend dès que la rouge passe au-dessus de la verte · Crash 100 achète dès que la verte passe au-dessus de la rouge · 5 positions de 0,01 lot · TP 62 pts · pas de stop loss · M1";
+const V105_TEXT = "Ichimoku (30, 2, 40) · seulement les croisements · Boom 100 vend dès que la rouge passe au-dessus de la verte · Crash 100 achète dès que la verte passe au-dessus de la rouge · 1 position de 0,01 lot · TP 62 pts · pas de stop loss · M1";
 
 export function VerifierRobot({
   markets,
