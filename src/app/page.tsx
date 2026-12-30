@@ -342,10 +342,28 @@ export default function HomePage() {
 
   const voiceLines = selected === ALL ? accounts.flatMap((a) => a.voice) : current?.voice ?? [];
   const lastVoice = [...voiceLines].sort((a, b) => a.at.localeCompare(b.at)).at(-1);
+  // Affichage seulement : positions et citations du compte Ichimoku v105.
+  const v105Counts = V105_MARKETS.map((sym) => {
+    const m = ichimoku?.markets?.[sym];
+    if (m?.present && m.open_positions !== undefined && m.open_positions !== "") {
+      const n = Number(m.open_positions);
+      if (Number.isFinite(n)) return n;
+    }
+    return (chartTrades?.[V105_ACCOUNT]?.[sym] ?? []).filter((t) => t && t.robot === "ichimoku_v105" && !t.closed).length;
+  });
+  const v105Total = v105Counts.reduce((sum, n) => sum + n, 0);
+  const v105Bubble = lang === "rcf"
+    ? `Mi guette les croisements Ichimoku v105 su Boom 100 et Crash 100 en M1. ${v105Total} position${v105Total > 1 ? "s" : ""} ouverte${v105Total > 1 ? "s" : ""}.`
+    : `Je surveille les croisements Ichimoku v105 sur Boom 100 et Crash 100 en M1. ${v105Total} position${v105Total > 1 ? "s" : ""} ouverte${v105Total > 1 ? "s" : ""}.`;
+
   const moodAccount = selected === ALL ? accounts.find((account) => account.meta.id === "6736239") ?? accounts[0] ?? null : current;
-  const mood = robotMood(moodAccount, lang);
+  const mood = isV105
+    ? (v105Total > 0
+      ? { mood: "alert" as const, label: moodLine(lang, "open") }
+      : { mood: "think" as const, label: lang === "rcf" ? "Mi guette Boom 100 et Crash 100 en M1, tranquille." : "Je surveille Boom 100 et Crash 100 en M1." })
+    : robotMood(moodAccount, lang);
   const fallbackCue = liveCue(moodAccount);
-  const latestLine = lastVoice ? spokenText(lastVoice, lang) : localizeCue(fallbackCue.cue, lang, fallbackCue.market);
+  const latestLine = lastVoice ? spokenText(lastVoice, lang) : isV105 ? v105Bubble : localizeCue(fallbackCue.cue, lang, fallbackCue.market);
   const bubbleLine = stripSpeakerMarks(spokenOverride ?? latestLine);
   const duoBase = selected === ALL ? accounts.find((a) => a.meta.id === "6736239") ?? accounts[0] ?? null : current;
   const duoAccount = duoBase ? withSharedMarkets(duoBase, accounts) : null;
@@ -842,7 +860,7 @@ export default function HomePage() {
               <div className="metric"><span>Équité</span><strong>{formatMoney(live.equity, live.currency)}</strong></div>
               <div className="metric"><span>Flottant</span><strong className={live.floating < 0 ? "neg" : "pos"}>{signedMoney(live.floating, live.currency)}</strong></div>
               <div className="metric"><span>Marge libre</span><strong>{formatMoney(live.freeMargin, live.currency)}</strong></div>
-              <div className="metric"><span>Positions ouvertes</span><strong>{live.openPositions}</strong></div>
+              <div className="metric"><span>Positions ouvertes</span><strong>{isV105 ? (live.openPositions ?? 0) + v105Total : live.openPositions}</strong></div>
             </div>
             <div className="badges">
               <span className={live.connected ? "badge ok" : "badge bad"}>{live.connected ? "Connecté" : "Déconnecté"}</span>
@@ -1014,10 +1032,20 @@ export default function HomePage() {
               {(current.live.markets.length ? current.live.markets : []).filter((market) => current.meta.id !== V105_ACCOUNT || V105_MARKETS.includes(market.symbol)).map((market) => {
                 const v105 = current.meta.id === V105_ACCOUNT;
                 const v105m = ichimoku?.markets?.[market.symbol];
-                const v105Open = (chartTrades?.[V105_ACCOUNT]?.[market.symbol] ?? []).filter((t) => t && t.robot === "ichimoku_v105" && !t.closed).length;
+                const v105Open = v105 ? (v105Counts[V105_MARKETS.indexOf(market.symbol)] ?? 0) : 0;
                 const status = marketStatus(market);
                 const gap = breakoutGap(market);
                 const spreadRatio = Math.min(100, (market.spread / market.spreadMax) * 100);
+                // Les deux comptes sont chez Headway : reprendre les cotations fraîches du même marché si elles manquent ici.
+                const sharedQuote = v105 && (!(market.bid > 0) || !(market.ask > 0))
+                  ? accounts.filter((a) => a.meta.id !== current.meta.id && !isStale(a.live.updatedAt))
+                      .map((a) => a.live.markets.find((m) => m.symbol === market.symbol))
+                      .find((m) => m && m.bid > 0 && m.ask > 0)
+                  : undefined;
+                const bid = sharedQuote ? sharedQuote.bid : market.bid;
+                const ask = sharedQuote ? sharedQuote.ask : market.ask;
+                const spread = sharedQuote ? sharedQuote.spread : market.spread;
+                const displayedSpreadRatio = sharedQuote ? Math.min(100, (spread / market.spreadMax) * 100) : spreadRatio;
                 const proximity = Math.max(0, Math.min(100, 100 - (Math.max(gap, 0) / 1200) * 100));
                 return (
                   <article className="market" key={market.symbol}>
@@ -1035,12 +1063,12 @@ export default function HomePage() {
                       </p>
                     )}
                     <div className="quotes">
-                      <div><span className="muted small">Bid</span><div>{formatPrice(market.bid)}</div></div>
-                      <div><span className="muted small">Ask</span><div>{formatPrice(market.ask)}</div></div>
-                      <div><span className="muted small">Spread</span><div>{market.spread}/{market.spreadMax}</div></div>
+                      <div><span className="muted small">Bid</span><div>{formatPrice(bid)}</div></div>
+                      <div><span className="muted small">Ask</span><div>{formatPrice(ask)}</div></div>
+                      <div><span className="muted small">Spread</span><div>{spread}/{market.spreadMax}</div></div>
                     </div>
-                    <div className={market.spread > market.spreadMax ? "spreadbar hot" : "spreadbar"} aria-label={`Spread ${market.spread} sur ${market.spreadMax}`}>
-                      <i style={{ width: `${spreadRatio}%` }} />
+                    <div className={spread > market.spreadMax ? "spreadbar hot" : "spreadbar"} aria-label={`Spread ${spread} sur ${market.spreadMax}`}>
+                      <i style={{ width: `${displayedSpreadRatio}%` }} />
                     </div>
                     {!v105 && current.meta.id !== PI_ACCOUNT && (
                       <p className="small">
