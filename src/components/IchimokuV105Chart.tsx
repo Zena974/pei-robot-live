@@ -104,12 +104,34 @@ export function IchimokuV105Chart({ sym, bars, trades }: { sym: string; bars: Ba
   const path = (key: "green" | "red") => vis.map((l, i) => (i === 0 ? "M" : "L") + x(l.minute).toFixed(1) + " " + y2(l[key]).toFixed(1)).join(" ");
   const lastLine = vis.length ? vis[vis.length - 1] : undefined;
   const boom = sym.startsWith("BOOM");
-  // croisements : Boom = rouge passe au-dessus de la verte ; Crash = verte passe au-dessus de la rouge
+  // Retournements sur la meme bougie M1 cloturee (regle v103 remise le 30/12 a 14:29).
+  // Le niveau est celui de la bougie precedente. Une entree par sommet / creux.
+  const greenLevel = boom ? 84 : 15;
+  const redLevel = boom ? 74 : 26;
   const crosses: Line[] = [];
-  for (let i = 1; i < vis.length; i++) {
-    const a = vis[i - 1];
-    const b = vis[i];
-    if (boom ? b.red > b.green && a.red <= a.green : b.green > b.red && a.green <= a.red) crosses.push(b);
+  let locked = false;
+  let seenAway = false;
+  for (let i = 2; i < lines.length; i++) {
+    const prev2 = lines[i - 2];
+    const prev = lines[i - 1];
+    const cur = lines[i];
+    if (locked) {
+      const away = boom ? cur.green < greenLevel - 1e-9 : cur.green > greenLevel + 1e-9;
+      const back = boom ? cur.green >= greenLevel - 1e-9 : cur.green <= greenLevel + 1e-9;
+      if (away) seenAway = true;
+      else if (seenAway && back) {
+        locked = false;
+        seenAway = false;
+      }
+    }
+    const turn = (key: "green" | "red", level: number) => boom
+      ? cur[key] < prev[key] - 1e-9 && prev[key] >= level - 1e-9 && prev[key] >= prev2[key] - 1e-9
+      : cur[key] > prev[key] + 1e-9 && prev[key] <= level + 1e-9 && prev[key] <= prev2[key] + 1e-9;
+    if (!locked && turn("green", greenLevel) && turn("red", redLevel)) {
+      locked = true;
+      seenAway = boom ? cur.green < greenLevel - 1e-9 : cur.green > greenLevel + 1e-9;
+      if (cur.minute >= start && cur.minute <= last) crosses.push(cur);
+    }
   }
 
   return (
@@ -169,17 +191,23 @@ export function IchimokuV105Chart({ sym, bars, trades }: { sym: string; bars: Ba
             <text x={W - padR + 3} y={y2(v) + 3} fontSize={7} fill="#6b7686" fontFamily="ui-monospace, monospace">{v}</text>
           </g>
         ))}
+        {[{ v: greenLevel, color: "#22c55e" }, { v: redLevel, color: "#ef4444" }].map((level) => (
+          <g key={"level" + level.color}>
+            <line x1={padL} x2={W - padR} y1={y2(level.v)} y2={y2(level.v)} stroke={level.color} strokeWidth={0.8} strokeDasharray="3 3" />
+            <text x={W - padR + 3} y={y2(level.v) + 3} fontSize={7} fill={level.color} fontFamily="ui-monospace, monospace">{level.v}</text>
+          </g>
+        ))}
         {vis.length > 1 && <path d={path("red")} fill="none" stroke="#ef4444" strokeWidth={1.6} />}
         {vis.length > 1 && <path d={path("green")} fill="none" stroke="#22c55e" strokeWidth={1.6} />}
         {crosses.map((c) => (
           <g key={"x" + c.minute}>
             <circle cx={x(c.minute)} cy={y2((c.green + c.red) / 2)} r={4} fill="none" stroke="#fde68a" strokeWidth={1.4} />
-            <title>{"Croisement " + hm(c.minute) + " : " + (boom ? "rouge passe au-dessus de la verte (vente Boom)" : "verte passe au-dessus de la rouge (achat Crash)")}</title>
+            <title>{"Signal " + hm(c.minute) + " : " + (boom ? "verte et rouge redescendent ensemble depuis verte ≥ 84 et rouge ≥ 74 (vente Boom)" : "verte et rouge remontent ensemble depuis verte ≤ 15 et rouge ≤ 26 (achat Crash)")}</title>
           </g>
         ))}
       </svg>
       <div className="small muted" style={{ padding: "2px 6px 4px", fontSize: 10 }}>
-        Bougies M1 · <span style={{ color: "#ef4444", fontWeight: 600 }}>— rouge Tenkan 30</span> · <span style={{ color: "#22c55e", fontWeight: 600 }}>— verte Chikou (clôture)</span> · échelle 10-90 sur 45 bougies M1 · ○ jaune = croisement ({boom ? "vente quand la rouge passe au-dessus de la verte" : "achat quand la verte passe au-dessus de la rouge"}) · {hm(first)} → {hm(last)}
+        Bougies M1 · <span style={{ color: "#ef4444", fontWeight: 600 }}>— rouge Tenkan 30</span> · <span style={{ color: "#22c55e", fontWeight: 600 }}>— verte Chikou (clôture)</span> · échelle 10-90 sur 45 bougies M1 · ○ jaune = signal de retournement ({boom ? "vente : verte ≥ 84 et rouge ≥ 74, puis les deux redescendent ensemble" : "achat : verte ≤ 15 et rouge ≤ 26, puis les deux remontent ensemble"}) · {hm(first)} → {hm(last)}
         <TradeDotsLegend />
       </div>
     </div>

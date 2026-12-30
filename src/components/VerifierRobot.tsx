@@ -14,9 +14,9 @@ const PI_DIALOGUE: { who: 1 | 2; text: string }[] = [
 // CDC-259 (Roland 30/12/2026) : sur la vue du compte 6778180, le 2e robot parle d'Ichimoku v105 (affichage seulement).
 const V105_DIALOGUE: { who: 1 | 2; text: string }[] = [
   { who: 1, text: "Ichimoku v105 sur Boom 100 et Crash 100 en M1 : 1 position de 0,01 lot, TP 62 pts, pas de stop loss." },
-  { who: 2, text: "Ichimoku v105 · seulement les croisements : Boom 100 vend dès que la rouge passe au-dessus de la verte, Crash 100 achète dès que la verte passe au-dessus de la rouge." },
+  { who: 2, text: "Ichimoku v105 · retournements des deux lignes sur la même bougie M1 clôturée : Boom 100 vend quand la verte et la rouge redescendent ensemble (verte ≥ 84 et rouge ≥ 74 sur la bougie précédente) ; Crash 100 achète quand la verte et la rouge remontent ensemble (verte ≤ 15 et rouge ≤ 26 sur la bougie précédente). Une entrée par sommet ou creux." },
 ];
-const V105_TEXT = "Ichimoku (30, 2, 40) · seulement les croisements · Boom 100 vend dès que la rouge passe au-dessus de la verte · Crash 100 achète dès que la verte passe au-dessus de la rouge · 1 position de 0,01 lot · TP 62 pts · pas de stop loss · M1";
+const V105_TEXT = "Ichimoku (30, 2, 40) · retournements des deux lignes sur la même bougie M1 clôturée · Boom 100 vend quand la verte et la rouge redescendent ensemble (verte ≥ 84 et rouge ≥ 74 sur la bougie précédente) · Crash 100 achète quand la verte et la rouge remontent ensemble (verte ≤ 15 et rouge ≤ 26 sur la bougie précédente) · une entrée par sommet ou creux · 1 position de 0,01 lot · TP 62 pts · pas de stop loss · M1";
 
 export function VerifierRobot({
   markets,
@@ -85,7 +85,7 @@ export function VerifierRobot({
         </div>
         <div className="verifier-copy">
           <div className="kicker">
-            {v105Labels ? "2e Robot · Ichimoku v105 · croisements" : robotLabels ? "2e Robot · PI v1.02 · MA 8" : "2e Robot · Vérificateur MACD (12, 26, 9)"}
+            {v105Labels ? "2e Robot · Ichimoku v105 · retournements 84/74 et 15/26" : robotLabels ? "2e Robot · PI v1.02 · MA 8" : "2e Robot · Vérificateur MACD (12, 26, 9)"}
             {speaking && <span className="speaking-tag">🗣️ En train de parler</span>}
           </div>
           {v105Labels ? (
@@ -95,7 +95,7 @@ export function VerifierRobot({
           ) : (
             <p className="muted small">Rôle : confirme au 1er robot le signal MACD (pic/creux + croisement){accountLabel ? ` · ${accountLabel}` : ""}</p>
           )}
-          <span className={`verifier-pill ${verdict.tone}`} aria-live="polite">{v105Labels ? "Ichimoku v105 · croisements seulement" : robotLabels ? "PI v1.02 · MA 8 seule" : verdict.pill}</span>
+          <span className={`verifier-pill ${verdict.tone}`} aria-live="polite">{v105Labels ? "Ichimoku v105 · retournements aux niveaux" : robotLabels ? "PI v1.02 · MA 8 seule" : verdict.pill}</span>
           <p className="verifier-msg">{v105Labels ? `Conditions Ichimoku v105 : ${V105_TEXT}.` : robotLabels ? "Conditions PI v1.02 : lot 0,02 · TP 62 pts · pas de stop loss · M1 · entrée immédiate MA 8 (Crash : achat dès que la MA 8 atteint 0 ; Boom : vente dès que la MA 8 atteint 94 ou plus ; bougies M1 clôturées) · échelle 0-100 sur 70 bougies M1 sur Boom, 60 sur Crash." : verdict.message}</p>
           {!robotLabels && verdict.details.map((d) => (
             <p className="small verifier-detail" key={d}>{d}</p>

@@ -47,7 +47,7 @@ const PI_NAME = "PI v1.02";
 const V105_ACCOUNT = "6778180";
 const V105_NAME = "Ichimoku v105";
 const V105_MARKETS = ["BOOM_100", "CRASH_100"];
-const V105_CONDITIONS = "Ichimoku (30, 2, 40) · seulement les croisements · Boom 100 vend dès que la rouge passe au-dessus de la verte · Crash 100 achète dès que la verte passe au-dessus de la rouge · 1 position de 0,01 lot · TP 62 pts · pas de stop loss · M1";
+const V105_CONDITIONS = "Ichimoku (30, 2, 40) · retournements des deux lignes sur la même bougie M1 clôturée · Boom 100 vend quand la verte et la rouge redescendent ensemble (verte ≥ 84 et rouge ≥ 74 sur la bougie précédente) · Crash 100 achète quand la verte et la rouge remontent ensemble (verte ≤ 15 et rouge ≤ 26 sur la bougie précédente) · une entrée par sommet ou creux · 1 position de 0,01 lot · TP 62 pts · pas de stop loss · M1";
 
 const PI_CONDITIONS = "lot 0,02 · TP 62 pts · pas de stop loss · M1 · entrée immédiate MA 8 (Crash : achat dès que la MA 8 atteint 0 ; Boom : vente dès que la MA 8 atteint 94 ou plus ; bougies M1 clôturées) · échelle 0-100 sur 70 bougies M1 sur Boom, 60 sur Crash · sans Spiderman v1";
 
@@ -353,8 +353,8 @@ export default function HomePage() {
   });
   const v105Total = v105Counts.reduce((sum, n) => sum + n, 0);
   const v105Bubble = lang === "rcf"
-    ? `Mi guette les croisements Ichimoku v105 su Boom 100 et Crash 100 en M1. ${v105Total} position${v105Total > 1 ? "s" : ""} ouverte${v105Total > 1 ? "s" : ""}.`
-    : `Je surveille les croisements Ichimoku v105 sur Boom 100 et Crash 100 en M1. ${v105Total} position${v105Total > 1 ? "s" : ""} ouverte${v105Total > 1 ? "s" : ""}.`;
+    ? `Mi guette les retournements Ichimoku v105 su Boom 100 et Crash 100 en M1. ${v105Total} position${v105Total > 1 ? "s" : ""} ouverte${v105Total > 1 ? "s" : ""}.`
+    : `Je surveille les retournements Ichimoku v105 sur Boom 100 et Crash 100 en M1. ${v105Total} position${v105Total > 1 ? "s" : ""} ouverte${v105Total > 1 ? "s" : ""}.`;
 
   const moodAccount = selected === ALL ? accounts.find((account) => account.meta.id === "6736239") ?? accounts[0] ?? null : current;
   const mood = isV105
@@ -1054,7 +1054,7 @@ export default function HomePage() {
                       <span className={market.direction === "VENTE seule" ? "dir-sell" : "dir-buy"}>{market.direction}</span>
                     </header>
                     {v105 ? (
-                      <p className="small muted">{market.symbol === "BOOM_100" ? "Vente quand la rouge croise au-dessus de la verte" : "Achat quand la verte croise au-dessus de la rouge"} · 1 × 0,01 lot · TP 62 pts · pas de stop loss · M1</p>
+                      <p className="small muted">{market.symbol === "BOOM_100" ? "Vente : verte et rouge redescendent ensemble sur la même bougie M1 clôturée (bougie précédente : verte ≥ 84 et rouge ≥ 74)" : "Achat : verte et rouge remontent ensemble sur la même bougie M1 clôturée (bougie précédente : verte ≤ 15 et rouge ≤ 26)"} · 1 × 0,01 lot · TP 62 pts · pas de stop loss · M1</p>
                     ) : current.meta.id === PI_ACCOUNT ? (
                       <p className="small muted">TP 62 pts · pas de stop loss · lot 0,02 · M1 · entrée immédiate MA 8 (Crash : achat dès que la MA 8 atteint 0 ; Boom : vente dès que la MA 8 atteint 94 ou plus ; bougies M1 clôturées) · échelle 0-100 sur 70 bougies M1 sur Boom, 60 sur Crash · sans Spiderman v1</p>
                     ) : (
@@ -1335,7 +1335,7 @@ function AgentPanel({
       <div className="rules">
         {account.meta.id === V105_ACCOUNT ? (
           <>
-            <p><strong>Robot actif.</strong> {V105_NAME} (PEI_Ichimoku_v105, magic 778520) sur le compte 6778180, sur BOOM_100 et CRASH_100, en M1. Il prend seulement les croisements Ichimoku (30, 2, 40) : Boom 100 vend dès que la rouge passe au-dessus de la verte, Crash 100 achète dès que la verte passe au-dessus de la rouge.</p>
+            <p><strong>Robot actif.</strong> {V105_NAME} (PEI_Ichimoku_v105, magic 778520) sur le compte 6778180, sur BOOM_100 et CRASH_100, en M1. Il prend les retournements Ichimoku (30, 2, 40) des deux lignes sur la même bougie M1 clôturée : Boom 100 vend quand la verte et la rouge redescendent ensemble (verte ≥ 84 et rouge ≥ 74 sur la bougie précédente) ; Crash 100 achète quand la verte et la rouge remontent ensemble (verte ≤ 15 et rouge ≤ 26 sur la bougie précédente). Une seule entrée par sommet ou creux.</p>
             <p><strong>Conditions.</strong> 1 position de 0,01 lot par signal · TP 62 pts · pas de stop loss · pas de nouveau signal tant qu&apos;une position est ouverte sur le marché.</p>
           </>
         ) : account.meta.id === PI_ACCOUNT ? (
