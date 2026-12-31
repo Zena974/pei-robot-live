@@ -363,7 +363,7 @@ export function SpidermanV1({
   }
 
   return (
-    <section className={`spiderman-hub mode-${mode}`} aria-label="Spiderman v1">
+    <section className={`spiderman-hub spiderman-v105-hub mode-${mode}`} aria-label="Spiderman v1">
       <div className="spiderman-head">
         <div>
           <div className="kicker">Ichimoku v105</div>

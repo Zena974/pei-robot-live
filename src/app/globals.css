@@ -1001,5 +1001,6 @@ a.chip { text-decoration: none; display: inline-flex; align-items: center; }
 .spike-bilan-list li.is-bad .sb-tag { color: #fb7185; font-weight: 700; margin-left: auto; }
 
 /* CDC-259 : Spiderman Ichimoku v105, tentacules derriere les cartes Boom 100 / Crash 100 pour que le texte reste lisible */
-.spiderman-hub:not(.spiderman-bilan-hub) .spiderman-legs-layer { z-index: 0; }
-.spiderman-hub:not(.spiderman-bilan-hub) .spiderman-market { position: relative; z-index: 3; }
+/* CDC-268 (Roland 31/12/2026) : les pattes du Spiderman Ichimoku v105 repassent devant les cartes Boom 100 / Crash 100, sinon elles sont cachees (cartes hautes, surtout sur telephone). PI v1.02 garde les tentacules derriere les cartes. */
+.spiderman-hub:not(.spiderman-bilan-hub):not(.spiderman-v105-hub) .spiderman-legs-layer { z-index: 0; }
+.spiderman-hub:not(.spiderman-bilan-hub):not(.spiderman-v105-hub) .spiderman-market { position: relative; z-index: 3; }
