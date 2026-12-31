@@ -8,7 +8,7 @@ import type { MarketState, TradeRecord } from "@/lib/types";
 // Affichage seulement : dialogue affiche pour le compte 6736239, aligne sur PI v1.02 (aucun signal ajoute).
 const PI_DIALOGUE: { who: 1 | 2; text: string }[] = [
   { who: 1, text: "PI v1.02 sur les 4 marchés en M1 : lot 0,02, TP 62 pts, pas de stop loss." },
-  { who: 2, text: "PI v1.02 · entrée immédiate MA 8 (Crash : achat dès que la MA 8 atteint 0 ; Boom : vente dès que la MA 8 atteint 94 ou plus ; bougies M1 clôturées) · lot 0,02 · TP 62 pts · pas de stop loss · M1 · échelle 0-100 sur 70 bougies M1 sur Boom, 60 sur Crash · Pause 30 min après 212 points de gain (≈ 10 € sur le petit compte), par marché." },
+  { who: 2, text: "PI v1.02 · entrée immédiate MA 8 (Crash : achat dès que la MA 8 atteint 0 ; Boom : vente dès que la MA 8 atteint 94 ou plus ; bougies M1 clôturées) · lot 0,02 · TP 62 pts · pas de stop loss · M1 · échelle 0-100 sur 70 bougies M1 sur Boom, 60 sur Crash · Pause 30 min sur les 4 marchés après chaque trade gagnant." },
 ];
 
 // CDC-259 (Roland 30/12/2026) : sur la vue du compte 6778180, le 2e robot parle d'Ichimoku v105 (affichage seulement).
@@ -91,12 +91,12 @@ export function VerifierRobot({
           {v105Labels ? (
             <p className="muted small">Ichimoku v105 (PEI_Ichimoku_v105) · compte 6778180 · magic 778520 · {V105_TEXT}{accountLabel ? ` · ${accountLabel}` : ""}</p>
           ) : robotLabels ? (
-            <p className="muted small">PI v1.02 (PEI_BoomCrash_Auto_v102) · lot 0,02 · TP 62 pts · pas de stop loss · M1 · entrée immédiate MA 8 (Crash : achat dès que la MA 8 atteint 0 ; Boom : vente dès que la MA 8 atteint 94 ou plus ; bougies M1 clôturées) · échelle 0-100 sur 70 bougies M1 sur Boom, 60 sur Crash · Pause 30 min après 212 points de gain (≈ 10 € sur le petit compte), par marché{accountLabel ? ` · ${accountLabel}` : ""}</p>
+            <p className="muted small">PI v1.02 (PEI_BoomCrash_Auto_v102) · lot 0,02 · TP 62 pts · pas de stop loss · M1 · entrée immédiate MA 8 (Crash : achat dès que la MA 8 atteint 0 ; Boom : vente dès que la MA 8 atteint 94 ou plus ; bougies M1 clôturées) · échelle 0-100 sur 70 bougies M1 sur Boom, 60 sur Crash · Pause 30 min sur les 4 marchés après chaque trade gagnant{accountLabel ? ` · ${accountLabel}` : ""}</p>
           ) : (
             <p className="muted small">Rôle : confirme au 1er robot le signal MACD (pic/creux + croisement){accountLabel ? ` · ${accountLabel}` : ""}</p>
           )}
           <span className={`verifier-pill ${verdict.tone}`} aria-live="polite">{v105Labels ? "Ichimoku v105 · retournements aux niveaux" : robotLabels ? "PI v1.02 · MA 8 seule" : verdict.pill}</span>
-          <p className="verifier-msg">{v105Labels ? `Conditions Ichimoku v105 : ${V105_TEXT}.` : robotLabels ? "Conditions PI v1.02 : lot 0,02 · TP 62 pts · pas de stop loss · M1 · entrée immédiate MA 8 (Crash : achat dès que la MA 8 atteint 0 ; Boom : vente dès que la MA 8 atteint 94 ou plus ; bougies M1 clôturées) · échelle 0-100 sur 70 bougies M1 sur Boom, 60 sur Crash · Pause 30 min après 212 points de gain (≈ 10 € sur le petit compte), par marché." : verdict.message}</p>
+          <p className="verifier-msg">{v105Labels ? `Conditions Ichimoku v105 : ${V105_TEXT}.` : robotLabels ? "Conditions PI v1.02 : lot 0,02 · TP 62 pts · pas de stop loss · M1 · entrée immédiate MA 8 (Crash : achat dès que la MA 8 atteint 0 ; Boom : vente dès que la MA 8 atteint 94 ou plus ; bougies M1 clôturées) · échelle 0-100 sur 70 bougies M1 sur Boom, 60 sur Crash · Pause 30 min sur les 4 marchés après chaque trade gagnant." : verdict.message}</p>
           {!robotLabels && verdict.details.map((d) => (
             <p className="small verifier-detail" key={d}>{d}</p>
           ))}
@@ -105,7 +105,7 @@ export function VerifierRobot({
 
       {!robotLabels && <div className="verifier-markets" aria-label="Alignement des 4 marchés">
         {report.rows.map((r) => (
-          <div className={`vm ${robotLabels ? "wait" : r.aligned ? "ok" : "wait"}`} key={r.symbol} title={robotLabels ? "PI v1.02 · lot 0,02 · TP 62 pts · pas de stop loss · M1 · entrée immédiate MA 8 (Crash : achat dès que la MA 8 atteint 0 ; Boom : vente dès que la MA 8 atteint 94 ou plus ; bougies M1 clôturées) · échelle 0-100 sur 70 bougies M1 sur Boom, 60 sur Crash · Pause 30 min après 212 points de gain (≈ 10 € sur le petit compte), par marché" : r.known ? `${r.side === "VENTE" ? "Pic" : "Creux"} MACD ${fmt1(r.waveExtreme)} · seuil ${r.side === "VENTE" ? "" : "-"}${fmt1(r.threshold)}` : "Données pas encore reçues"}>
+          <div className={`vm ${robotLabels ? "wait" : r.aligned ? "ok" : "wait"}`} key={r.symbol} title={robotLabels ? "PI v1.02 · lot 0,02 · TP 62 pts · pas de stop loss · M1 · entrée immédiate MA 8 (Crash : achat dès que la MA 8 atteint 0 ; Boom : vente dès que la MA 8 atteint 94 ou plus ; bougies M1 clôturées) · échelle 0-100 sur 70 bougies M1 sur Boom, 60 sur Crash · Pause 30 min sur les 4 marchés après chaque trade gagnant" : r.known ? `${r.side === "VENTE" ? "Pic" : "Creux"} MACD ${fmt1(r.waveExtreme)} · seuil ${r.side === "VENTE" ? "" : "-"}${fmt1(r.threshold)}` : "Données pas encore reçues"}>
             <strong>{robotLabels ? r.symbol : `${r.aligned ? "✅" : "⏳"} ${r.symbol}`}</strong>
             {robotLabels ? (
               <>
@@ -125,7 +125,7 @@ export function VerifierRobot({
       {v105Labels ? (
         <p className="muted small verifier-rules">Ichimoku v105 sur BOOM_100 et CRASH_100 · {V105_TEXT}.</p>
       ) : robotLabels ? (
-        <p className="muted small verifier-rules">PI v1.02 sur BOOM_100, BOOM_200, CRASH_100 et CRASH_200 · Lot 0,02 · TP 62 pts · pas de stop loss · M1 · entrée immédiate MA 8 (Crash : achat dès que la MA 8 atteint 0 ; Boom : vente dès que la MA 8 atteint 94 ou plus ; bougies M1 clôturées) · échelle 0-100 sur 70 bougies M1 sur Boom, 60 sur Crash · Pause 30 min après 212 points de gain (≈ 10 € sur le petit compte), par marché.</p>
+        <p className="muted small verifier-rules">PI v1.02 sur BOOM_100, BOOM_200, CRASH_100 et CRASH_200 · Lot 0,02 · TP 62 pts · pas de stop loss · M1 · entrée immédiate MA 8 (Crash : achat dès que la MA 8 atteint 0 ; Boom : vente dès que la MA 8 atteint 94 ou plus ; bougies M1 clôturées) · échelle 0-100 sur 70 bougies M1 sur Boom, 60 sur Crash · Pause 30 min sur les 4 marchés après chaque trade gagnant.</p>
       ) : (
         <p className="muted small verifier-rules">Vérifications MACD (12, 26, 9) : 1) sens de la vague · 2) BOOM : pic vers le haut au-dessus du seuil (Boom 100 : 101,5 · Boom 200 : 146,1), CRASH : creux vers le bas sous le seuil (Crash 100 : -100,4 · Crash 200 : -120,0) · 3) croisement MACD/Signal (baissier pour vendre BOOM, haussier pour acheter CRASH). Lot 0,01 · TP 200 points · sans SL.</p>
       )}
