@@ -429,7 +429,7 @@ export function Ma8Panel({ sym, bars }: { sym: string; bars: [number, number, nu
         )}
       </svg>
       <div className="dalila-chart-legend small muted">
-        <span className="dalila-signal-key">○ entrée SpikeCounter (Boom : MA 8 atteint 94 ou plus, vente immédiate · Crash : MA 8 atteint 0, achat immédiat) · Pause 30 min après 425 points de gain (≈ 20 € sur le petit compte), par marché</span> · MA 8 jaune (EMA 8, clôture, M1, décalage 1) · échelle 0-100 sur {ma8Win} bougies M1 fermées + bougie en cours · niveau actuel {lastLv.toFixed(1)}
+        <span className="dalila-signal-key">○ entrée SpikeCounter (Boom : MA 8 atteint 94 ou plus, vente immédiate · Crash : MA 8 atteint 0, achat immédiat) · Pause 30 min après 212 points de gain (≈ 10 € sur le petit compte), par marché</span> · MA 8 jaune (EMA 8, clôture, M1, décalage 1) · échelle 0-100 sur {ma8Win} bougies M1 fermées + bougie en cours · niveau actuel {lastLv.toFixed(1)}
       </div>
     </div>
   );
@@ -592,7 +592,7 @@ export function MiniCandles({
         />
       </svg>
       <div className="dalila-chart-legend small muted">
-        <span className="dalila-signal-key">○ entrée SpikeCounter (Boom : MA 8 atteint 94 ou plus, vente immédiate · Crash : MA 8 atteint 0, achat immédiat) · Pause 30 min après 425 points de gain (≈ 20 € sur le petit compte), par marché</span> · Bougies M5 · <span className="dalila-ma8-key">— MA 8</span> (EMA 8, clôture M5) · {hm(first)} → {hm(last)} · ▲ spike ≥ {RULE_MIN_PTS} pts vu sur le graphique · ┊ dernier spike du robot
+        <span className="dalila-signal-key">○ entrée SpikeCounter (Boom : MA 8 atteint 94 ou plus, vente immédiate · Crash : MA 8 atteint 0, achat immédiat) · Pause 30 min après 212 points de gain (≈ 10 € sur le petit compte), par marché</span> · Bougies M5 · <span className="dalila-ma8-key">— MA 8</span> (EMA 8, clôture M5) · {hm(first)} → {hm(last)} · ▲ spike ≥ {RULE_MIN_PTS} pts vu sur le graphique · ┊ dernier spike du robot
         <TradeDotsLegend />
         {stale ? " · prix non à jour" : ""}
       </div>
@@ -803,7 +803,7 @@ export default function DalilaPanel({
         })}
       </div>
       <p className="muted small">
-        Cette page affiche seulement : elle ne passe aucun ordre et ne change aucun réglage. Depuis le 21/12 07:19, l'entrée suit la MA 8. La MA 8 est l'exponentielle période 8 sur la clôture M1, décalage 1, mise à l'échelle de 0 à 100 sur les 70 dernières bougies M1 fermées sur Boom, 60 sur Crash, plus la bougie en cours. SpikeCounter, spike m1 et Gros spike mèche (Roland 29/12 22:39) : sur Crash, achat immédiat quand la MA 8 atteint 0 ; sur Boom, vente immédiate quand la MA 8 atteint 94 ou plus. Une seule entrée par atteinte de 0 / 94, pas de nouvelle entrée si une position est déjà ouverte. SpikeCounter : Pause 30 min après 425 points de gain (≈ 20 € sur le petit compte), par marché. Le spike ne décide plus l'entrée. Graphiques : bougies M5 de PEI_Observer (60 dernières bougies M5), avec la MA 8 (EMA 8 sur la clôture M5) tracée sur les bougies ; un spike très bref peut y être plus petit qu'en réel.
+        Cette page affiche seulement : elle ne passe aucun ordre et ne change aucun réglage. Depuis le 21/12 07:19, l'entrée suit la MA 8. La MA 8 est l'exponentielle période 8 sur la clôture M1, décalage 1, mise à l'échelle de 0 à 100 sur les 70 dernières bougies M1 fermées sur Boom, 60 sur Crash, plus la bougie en cours. SpikeCounter, spike m1 et Gros spike mèche (Roland 29/12 22:39) : sur Crash, achat immédiat quand la MA 8 atteint 0 ; sur Boom, vente immédiate quand la MA 8 atteint 94 ou plus. Une seule entrée par atteinte de 0 / 94, pas de nouvelle entrée si une position est déjà ouverte. SpikeCounter : Pause 30 min après 212 points de gain (≈ 10 € sur le petit compte), par marché. Le spike ne décide plus l'entrée. Graphiques : bougies M5 de PEI_Observer (60 dernières bougies M5), avec la MA 8 (EMA 8 sur la clôture M5) tracée sur les bougies ; un spike très bref peut y être plus petit qu'en réel.
       </p>
     </section>
   );
