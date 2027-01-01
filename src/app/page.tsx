@@ -49,7 +49,7 @@ const V105_NAME = "Ichimoku v105";
 const V105_MARKETS = ["BOOM_100", "CRASH_100"];
 const V105_CONDITIONS = "Ichimoku (30, 2, 40) · retournements des deux lignes sur la même bougie M1 clôturée · Boom 100 vend quand la verte et la rouge redescendent ensemble (verte ≥ 84 et rouge ≥ 74 sur la bougie précédente) · Crash 100 achète quand la verte et la rouge remontent ensemble (verte ≤ 15 et rouge ≤ 26 sur la bougie précédente) · une entrée par sommet ou creux · 1 position de 0,01 lot · TP 62 pts · pas de stop loss · M1";
 
-const PI_CONDITIONS = "lot 0,02 · TP 62 pts · pas de stop loss · M1 · entrée immédiate MA 8 (Crash : achat dès que la MA 8 atteint 0 ; Boom : vente dès que la MA 8 atteint 94 ou plus ; bougies M1 clôturées) · échelle 0-100 sur 70 bougies M1 sur Boom, 60 sur Crash · sans Spiderman v1 · Pause 30 min sur les 4 marchés après chaque trade gagnant";
+const PI_CONDITIONS = "lot 0,50 · TP 62 pts · pas de stop loss · M1 · entrée immédiate MA 8 (Crash : achat dès que la MA 8 atteint 0 ; Boom : vente dès que la MA 8 atteint 94 ou plus ; bougies M1 clôturées) · échelle 0-100 sur 70 bougies M1 sur Boom, 60 sur Crash · sans Spiderman v1 · Pause 30 min sur les 4 marchés après chaque trade gagnant";
 
 type PodcastPhase = "off" | "speaking" | "waiting";
 
@@ -842,7 +842,7 @@ export default function HomePage() {
             <div className="kicker">{selected === V105_ACCOUNT ? V105_NAME : selected === PI_ACCOUNT ? PI_NAME : "PEI Cassure M5"}</div>
             <h1>Agent &amp; Robot Live</h1>
             <p className="muted small">Suivi Roland · heure de La Réunion (UTC+4)</p>
-            <p className="muted small" data-build={APP_BUILD}>{selected === V105_ACCOUNT ? `${V105_NAME} · compte 6778180 · ${V105_CONDITIONS}` : selected === PI_ACCOUNT ? "PI v1.02 · lot 0,02 · TP 62 pts · pas de stop loss · M1 · entrée immédiate MA 8 (Crash : achat dès que la MA 8 atteint 0 ; Boom : vente dès que la MA 8 atteint 94 ou plus ; bougies M1 clôturées) · échelle 0-100 sur 70 bougies M1 sur Boom, 60 sur Crash · sans Spiderman v1 · Pause 30 min sur les 4 marchés après chaque trade gagnant" : APP_BUILD}</p>
+            <p className="muted small" data-build={APP_BUILD}>{selected === V105_ACCOUNT ? `${V105_NAME} · compte 6778180 · ${V105_CONDITIONS}` : selected === PI_ACCOUNT ? "PI v1.02 · lot 0,50 · TP 62 pts · pas de stop loss · M1 · entrée immédiate MA 8 (Crash : achat dès que la MA 8 atteint 0 ; Boom : vente dès que la MA 8 atteint 94 ou plus ; bougies M1 clôturées) · échelle 0-100 sur 70 bougies M1 sur Boom, 60 sur Crash · sans Spiderman v1 · Pause 30 min sur les 4 marchés après chaque trade gagnant" : APP_BUILD}</p>
           </div>
           <div className="live" aria-live="polite">
             <span className={stale ? "dot stale" : "dot"} />
@@ -1056,7 +1056,7 @@ export default function HomePage() {
                     {v105 ? (
                       <p className="small muted">{market.symbol === "BOOM_100" ? "Vente : verte et rouge redescendent ensemble sur la même bougie M1 clôturée (bougie précédente : verte ≥ 84 et rouge ≥ 74)" : "Achat : verte et rouge remontent ensemble sur la même bougie M1 clôturée (bougie précédente : verte ≤ 15 et rouge ≤ 26)"} · 1 × 0,01 lot · TP 62 pts · pas de stop loss · M1</p>
                     ) : current.meta.id === PI_ACCOUNT ? (
-                      <p className="small muted">TP 62 pts · pas de stop loss · lot 0,02 · M1 · entrée immédiate MA 8 (Crash : achat dès que la MA 8 atteint 0 ; Boom : vente dès que la MA 8 atteint 94 ou plus ; bougies M1 clôturées) · échelle 0-100 sur 70 bougies M1 sur Boom, 60 sur Crash · sans Spiderman v1 · Pause 30 min sur les 4 marchés après chaque trade gagnant</p>
+                      <p className="small muted">TP 62 pts · pas de stop loss · lot 0,50 · M1 · entrée immédiate MA 8 (Crash : achat dès que la MA 8 atteint 0 ; Boom : vente dès que la MA 8 atteint 94 ou plus ; bougies M1 clôturées) · échelle 0-100 sur 70 bougies M1 sur Boom, 60 sur Crash · sans Spiderman v1 · Pause 30 min sur les 4 marchés après chaque trade gagnant</p>
                     ) : (
                       <p className="small muted">
                         TP/SL {market.tp}/{market.sl} pts · lot {formatLot(market.lot)} · M5 · {market.lookback} bougies
@@ -1341,7 +1341,7 @@ function AgentPanel({
         ) : account.meta.id === PI_ACCOUNT ? (
           <>
             <p><strong>Robot actif.</strong> {PI_NAME} (PEI_BoomCrash_Auto_v102) sur BOOM_100, BOOM_200, CRASH_100 et CRASH_200. Unité de temps M1. Signal entrée immédiate MA 8 (Crash : achat dès que la MA 8 atteint 0 ; Boom : vente dès que la MA 8 atteint 94 ou plus ; bougies M1 clôturées) · échelle 0-100 sur 70 bougies M1 sur Boom, 60 sur Crash · sans Spiderman v1 · Pause 30 min sur les 4 marchés après chaque trade gagnant, trading actif 24h/24 (pause quotidienne 09h00–14h00 retirée).</p>
-            <p><strong>Conditions.</strong> Lot 0,02 · TP 62 pts · pas de stop loss · M1 · entrée immédiate MA 8 (Crash : achat dès que la MA 8 atteint 0 ; Boom : vente dès que la MA 8 atteint 94 ou plus ; bougies M1 clôturées) · échelle 0-100 sur 70 bougies M1 sur Boom, 60 sur Crash · sans Spiderman v1 · Pause 30 min sur les 4 marchés après chaque trade gagnant.</p>
+            <p><strong>Conditions.</strong> Lot 0,50 · TP 62 pts · pas de stop loss · M1 · entrée immédiate MA 8 (Crash : achat dès que la MA 8 atteint 0 ; Boom : vente dès que la MA 8 atteint 94 ou plus ; bougies M1 clôturées) · échelle 0-100 sur 70 bougies M1 sur Boom, 60 sur Crash · sans Spiderman v1 · Pause 30 min sur les 4 marchés après chaque trade gagnant.</p>
           </>
         ) : (
         <>

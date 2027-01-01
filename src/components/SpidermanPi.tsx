@@ -436,7 +436,7 @@ export function SpidermanPi({
             return (
               <article key={m.symbol} className={"spiderman-market " + state}>
                 <strong>{m.symbol}</strong>
-                <span>PI v1.02 · lot 0,02</span>
+                <span>PI v1.02 · lot 0,50 (6736239) · lot 2 (6096827)</span>
                 <span className="muted">TP 62 pts · pas de stop loss · M1</span>
                 <span className="spiderman-market-state">{state === "valide" ? "Spiderman v1 touche : analyse validée" : state === "bloque" ? "Spiderman v1 : bloqué" : "Récepteurs en analyse"}</span>
               </article>
@@ -450,7 +450,7 @@ export function SpidermanPi({
             return (
               <article key={m.symbol} className={"spiderman-market " + state}>
                 <strong>{m.symbol}</strong>
-                <span>PI v1.02 · lot 0,02</span>
+                <span>PI v1.02 · lot 0,50 (6736239) · lot 2 (6096827)</span>
                 <span className="muted">TP 62 pts · pas de stop loss · M1</span>
                 <span className="spiderman-market-state">{state === "valide" ? "Spiderman v1 touche : analyse validée" : state === "bloque" ? "Spiderman v1 : bloqué" : "Récepteurs en analyse"}</span>
               </article>

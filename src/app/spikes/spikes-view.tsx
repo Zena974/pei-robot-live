@@ -49,7 +49,7 @@ type AccountEntry = {
 
 const ACCOUNTS = ["6736239", "6002856", "6039575", "6695631", "6778180"] as const; // CDC-224
 type AccountId = (typeof ACCOUNTS)[number];
-const FALLBACK_LOT: Record<AccountId, number> = { "6736239": 0.03, "6002856": 5, "6039575": 75, "6695631": 0.03, "6778180": 0.01 };
+const FALLBACK_LOT: Record<AccountId, number> = { "6736239": 0.5, "6002856": 5, "6039575": 75, "6695631": 0.03, "6778180": 0.01 };
 // CDC-171 : comptes marques "En pause" sur la page seulement (aucun effet sur MT5)
 // CDC-194 : 6736239 n'est plus marque en pause ; la page affiche "Actif" (affichage seulement, Roland 21/12)
 const PAUSED_ACCOUNTS: readonly string[] = [];
